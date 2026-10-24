@@ -11,6 +11,13 @@ import '../../data/services/session_storage.dart';
 import '../../data/services/api_client.dart';
 import '../../data/services/auth_api_service.dart';
 import '../../data/services/location_api_service.dart';
+import '../../data/services/finance_api_service.dart';
+import '../../data/services/storage_api_service.dart';
+import '../../data/services/ai_api_service.dart';
+import '../../data/models/wallet_summary.dart';
+import '../../data/models/ai_diagnostic_result.dart';
+import 'package:geolocator/geolocator.dart';
+import 'dart:typed_data';
 
 enum UserRole {
   client,
@@ -22,6 +29,9 @@ class AppState extends ChangeNotifier {
   final ApiClient _apiClient;
   late final AuthApiService _authApi;
   late final LocationApiService _locationApi;
+  late final FinanceApiService _financeApi;
+  late final StorageApiService _storageApi;
+  late final AiApiService _aiApi;
 
   UserRole _currentRole = UserRole.client;
   final List<JobRequest> _jobs = List.from(MockData.initialJobs);
@@ -107,16 +117,97 @@ class AppState extends ChangeNotifier {
   String? get authToken => _authToken;
   bool get isAuthenticated => _currentUser != null && _authToken != null;
 
+  // Real Wallet State (Fase 4 FinTech Ledger)
+  WalletSummary? _walletSummary;
+  bool _isLoadingWallet = false;
+  String? _walletError;
+
+  WalletSummary? get walletSummary => _walletSummary;
+  bool get isLoadingWallet => _isLoadingWallet;
+  String? get walletError => _walletError;
+  FinanceApiService get financeApi => _financeApi;
+
+  Future<void> fetchWallet() async {
+    final token = _authToken;
+    if (token == null) return;
+
+    _isLoadingWallet = true;
+    _walletError = null;
+    notifyListeners();
+
+    try {
+      final summary = await _financeApi.getWallet(token: token);
+      _walletSummary = summary;
+    } catch (e) {
+      _walletError = e.toString();
+    } finally {
+      _isLoadingWallet = false;
+      notifyListeners();
+    }
+  }
+
+  StorageApiService get storageApi => _storageApi;
+  AiApiService get aiApi => _aiApi;
+
+  /// Ejecuta el flujo integral de Diagnóstico:
+  /// 1. Solicita URL prefirmada (GET /storage/upload-url)
+  /// 2. Sube los bytes a Cloudflare R2 vía PUT
+  ///    - Si falla la subida a R2, lanza una excepción: 'No se pudo subir la foto'
+  /// 3. Solicita diagnóstico a Gemini (POST /ai/diagnose)
+  /// Retorna AiDiagnosticResult con el source real ('gemini-2.5-flash' o motor de respaldo)
+  Future<AiDiagnosticResult> runAiDiagnosticFlow({
+    required Uint8List imageBytes,
+    required String filename,
+    String? prompt,
+  }) async {
+    // 1. Obtener URL prefirmada
+    PresignedUploadData presigned;
+    try {
+      presigned = await _storageApi.getPresignedUploadUrl(
+        filename: filename,
+        contentType: 'image/jpeg',
+        folder: 'diagnostics',
+        token: _authToken,
+      );
+    } catch (_) {
+      throw const ApiException('No se pudo subir la foto');
+    }
+
+    // 2. PUT directo a R2
+    final uploadSuccess = await _storageApi.uploadFileToPresignedUrl(
+      uploadUrl: presigned.uploadUrl,
+      bytes: imageBytes,
+      contentType: presigned.contentType,
+    );
+
+    if (!uploadSuccess) {
+      throw const ApiException('No se pudo subir la foto');
+    }
+
+    // 3. POST /ai/diagnose
+    return _aiApi.diagnose(
+      imageUrl: presigned.publicUrl,
+      prompt: prompt,
+      token: _authToken,
+    );
+  }
+
   AppState({
     ApiClient? apiClient,
     SessionStorage? sessionStorage,
     AuthApiService? authApi,
     LocationApiService? locationApi,
+    FinanceApiService? financeApi,
+    StorageApiService? storageApi,
+    AiApiService? aiApi,
   })  : _sessionStorage = sessionStorage ?? SessionStorage(),
         _apiClient = apiClient ??
             ApiClient() {
     _authApi = authApi ?? AuthApiService(apiClient: _apiClient);
     _locationApi = locationApi ?? LocationApiService(apiClient: _apiClient);
+    _financeApi = financeApi ?? FinanceApiService(apiClient: _apiClient);
+    _storageApi = storageApi ?? StorageApiService(apiClient: _apiClient);
+    _aiApi = aiApi ?? AiApiService(apiClient: _apiClient);
     _activeJobId = _jobs.first.id;
 
     // Prepopulate realistic notifications
@@ -211,6 +302,48 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Sincroniza la ubicación geoespacial del trabajador (PostGIS)
+  /// mediante PUT /api/v1/location/worker. Se dispara al abrir WorkerShell
+  /// y al activarse como disponible.
+  Future<bool> syncWorkerLocation({
+    double? latitude,
+    double? longitude,
+    bool tryGps = false,
+  }) async {
+    double lat = latitude ?? _userLatitude;
+    double lng = longitude ?? _userLongitude;
+
+    if (tryGps) {
+      try {
+        LocationPermission permission = await Geolocator.checkPermission()
+            .timeout(const Duration(milliseconds: 600));
+        if (permission == LocationPermission.denied) {
+          permission = await Geolocator.requestPermission()
+              .timeout(const Duration(milliseconds: 600));
+        }
+        if (permission == LocationPermission.always ||
+            permission == LocationPermission.whileInUse) {
+          final pos = await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.medium,
+              timeLimit: Duration(seconds: 3),
+            ),
+          );
+          lat = pos.latitude;
+          lng = pos.longitude;
+        }
+      } catch (_) {
+        // Fallback a coordenadas actuales
+      }
+    }
+
+    _userLatitude = lat;
+    _userLongitude = lng;
+    notifyListeners();
+
+    return updateWorkerGpsLocation(latitude: lat, longitude: lng);
   }
 
   UserRole get currentRole => _currentRole;
