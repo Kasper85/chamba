@@ -14,12 +14,19 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly configService: ConfigService) {}
 
   async onModuleInit(): Promise<void> {
-    const redisUrl = this.configService.get<string>('REDIS_URL', 'redis://localhost:6379');
+    const redisUrl = this.configService.get<string>('REDIS_URL')?.trim();
+    if (!redisUrl) {
+      this.isConnected = false;
+      this.logger.warn('⚠️ REDIS_URL no está definida o está vacía. Operando en modo memoria sin conexión a Redis.');
+      return;
+    }
+    const useTls = redisUrl.startsWith('rediss://');
 
     try {
       this.client = createClient({
         url: redisUrl,
         socket: {
+          ...(useTls ? { tls: true, rejectUnauthorized: false } : {}),
           reconnectStrategy: (retries: number) => {
             if (retries > 3) {
               this.logger.warn('⚠️ Se superó el límite de reintentos con Redis. Operando en modo memoria.');
@@ -36,7 +43,14 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
       await this.client.connect();
       this.isConnected = true;
-      this.logger.log(`🔴 Conectado a Redis exitosamente en: ${redisUrl}`);
+      const safeHost = (() => {
+        try {
+          return new URL(redisUrl).host;
+        } catch {
+          return 'redis';
+        }
+      })();
+      this.logger.log(`🔴 Conectado a Redis exitosamente en: ${safeHost}`);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       this.isConnected = false;

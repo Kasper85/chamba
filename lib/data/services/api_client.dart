@@ -77,6 +77,10 @@ class ApiClient {
   }
 
   static String _resolveDefaultBaseUrl() {
+    const fromApiUrl = String.fromEnvironment('API_URL');
+    if (fromApiUrl.isNotEmpty) {
+      return fromApiUrl;
+    }
     const fromDefine = String.fromEnvironment('API_BASE_URL');
     if (fromDefine.isNotEmpty) {
       return fromDefine;
