@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import '../../core/config/app_config.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/chamba_card.dart';
@@ -19,6 +21,73 @@ class WorkerPortfolioScreen extends StatefulWidget {
 }
 
 class _WorkerPortfolioScreenState extends State<WorkerPortfolioScreen> {
+  final ImagePicker _picker = ImagePicker();
+  bool _isUploading = false;
+
+  Future<void> _uploadRealPortfolioProject(BuildContext sheetCtx) async {
+    final token = widget.appState.authToken;
+    if (token == null) return;
+
+    final beforeFile = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
+    if (beforeFile == null) return;
+    final afterFile = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
+    if (afterFile == null) return;
+
+    if (!mounted) return;
+    setState(() => _isUploading = true);
+    if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
+
+    try {
+      final beforeBytes = await beforeFile.readAsBytes();
+      final afterBytes = await afterFile.readAsBytes();
+
+      final beforeUrl = await widget.appState.storageApi.uploadBytes(
+        bytes: beforeBytes,
+        filename: 'portfolio_before_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        folder: 'portfolio',
+        token: token,
+      );
+      final afterUrl = await widget.appState.storageApi.uploadBytes(
+        bytes: afterBytes,
+        filename: 'portfolio_after_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        folder: 'portfolio',
+        token: token,
+      );
+
+      await widget.appState.profileApi.addPortfolioItem(
+        token: token,
+        title: 'Trabajo verificado en Chiclayo',
+        beforeImageUrl: beforeUrl,
+        afterImageUrl: afterUrl,
+        category: widget.appState.currentWorkerProfile.skills.isNotEmpty
+            ? widget.appState.currentWorkerProfile.skills.first
+            : 'Servicios Generales',
+      );
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('📸 Evidencias subidas a R2 y guardadas en tu portafolio.'),
+            backgroundColor: AppColors.workerAccent,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al subir al portafolio: $e'),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
+    }
+  }
+
   void _showAddProjectDialog() {
     showModalBottomSheet(
       context: context,
@@ -110,19 +179,30 @@ class _WorkerPortfolioScreenState extends State<WorkerPortfolioScreen> {
                 ),
                 const SizedBox(height: 20),
                 ChambaButton(
-                  label: 'Simular Carga de Fotos (Demo)',
+                  label: _isUploading
+                      ? 'Subiendo evidencias...'
+                      : (AppConfig.useMockData
+                          ? 'Simular Carga de Fotos (Demo)'
+                          : 'Seleccionar Fotos Antes/Después y Subir'),
                   leadingIcon: Icons.cloud_upload_outlined,
                   backgroundColor: AppColors.workerAccent,
-                  onPressed: () {
-                    Navigator.of(ctx).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('📸 Función de carga demostrativa registrada.'),
-                        backgroundColor: AppColors.workerAccent,
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                  },
+                  onPressed: _isUploading
+                      ? null
+                      : () {
+                          if (!AppConfig.useMockData &&
+                              widget.appState.authToken != null) {
+                            _uploadRealPortfolioProject(ctx);
+                          } else {
+                            Navigator.of(ctx).pop();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('📸 Función de carga demostrativa registrada.'),
+                                backgroundColor: AppColors.workerAccent,
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          }
+                        },
                 ),
               ],
             ),

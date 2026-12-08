@@ -199,6 +199,7 @@ class ChatState extends ChangeNotifier {
     required String messageId,
     required String jobId,
     required List<JobRequest> jobs,
+    String? token,
   }) {
     final msgIndex = _chatMessages.indexWhere((m) => m.id == messageId);
     if (msgIndex == -1) return;
@@ -244,6 +245,17 @@ class ChatState extends ChangeNotifier {
     );
 
     notifyListeners();
+
+    if (!_useMockData && _chatApi != null && token != null) {
+      _chatApi
+          .respondCounterOffer(
+            jobId: jobId,
+            messageId: messageId,
+            accept: true,
+            token: token,
+          )
+          .then((_) {}, onError: (_) {});
+    }
   }
 
   void rejectInChatCounterOffer({
@@ -252,6 +264,7 @@ class ChatState extends ChangeNotifier {
     required bool isFromWorker,
     required String senderId,
     required String senderName,
+    String? token,
   }) {
     final msgIndex = _chatMessages.indexWhere((m) => m.id == messageId);
     if (msgIndex == -1) return;
@@ -274,6 +287,17 @@ class ChatState extends ChangeNotifier {
     );
 
     notifyListeners();
+
+    if (!_useMockData && _chatApi != null && token != null) {
+      _chatApi
+          .respondCounterOffer(
+            jobId: jobId,
+            messageId: messageId,
+            accept: false,
+            token: token,
+          )
+          .then((_) {}, onError: (_) {});
+    }
   }
 
   void markAllNotificationsAsRead() {
