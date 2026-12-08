@@ -5,6 +5,7 @@ import '../../core/widgets/chamba_card.dart';
 import '../../core/widgets/chamba_button.dart';
 import '../../data/models/wallet_summary.dart';
 import '../state/app_state.dart';
+import '../widgets/wallet/wallet_withdraw_option_tile.dart';
 
 class WorkerWalletScreen extends StatefulWidget {
   final AppState appState;
@@ -258,8 +259,18 @@ class _WorkerWalletScreenState extends State<WorkerWalletScreen> {
                 const SizedBox(height: 14),
                 Text('Destino simulado:', style: AppTypography.labelLg.copyWith(color: AppColors.neutral)),
                 const SizedBox(height: 8),
-                _buildWithdrawOption('Yape BCP (Demo)', '+51 974 812 345 • Jorge Quispe B.', Icons.qr_code_2, true),
-                _buildWithdrawOption('Plin Interbank (Demo)', '+51 974 812 345', Icons.phone_android, false),
+                const WalletWithdrawOptionTile(
+                  title: 'Yape BCP (Demo)',
+                  subtitle: '+51 974 812 345 • Jorge Quispe B.',
+                  icon: Icons.qr_code_2,
+                  isDefault: true,
+                ),
+                const WalletWithdrawOptionTile(
+                  title: 'Plin Interbank (Demo)',
+                  subtitle: '+51 974 812 345',
+                  icon: Icons.phone_android,
+                  isDefault: false,
+                ),
                 const SizedBox(height: 18),
                 ChambaButton(
                   label: 'Simular Retiro de Prueba',
@@ -281,38 +292,6 @@ class _WorkerWalletScreenState extends State<WorkerWalletScreen> {
           ),
         );
       },
-    );
-  }
-
-  Widget _buildWithdrawOption(String title, String subtitle, IconData icon, bool isDefault) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: isDefault ? AppColors.surfaceContainer : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isDefault ? AppColors.workerAccent : const Color(0x1F202D33),
-          width: isDefault ? 2 : 1,
-        ),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: isDefault ? AppColors.workerAccent : AppColors.muted, size: 22),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: AppTypography.bodyLgMedium.copyWith(fontWeight: FontWeight.w700, fontSize: 13)),
-                Text(subtitle, style: AppTypography.labelSm.copyWith(color: AppColors.muted, fontSize: 11)),
-              ],
-            ),
-          ),
-          if (isDefault)
-            const Icon(Icons.check_circle, color: AppColors.workerAccent, size: 18),
-        ],
-      ),
     );
   }
 

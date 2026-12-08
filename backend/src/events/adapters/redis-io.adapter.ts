@@ -9,12 +9,21 @@ export class RedisIoAdapter extends IoAdapter {
   private adapterConstructor: ReturnType<typeof createAdapter> | null = null;
 
   async connectToRedis(customUrl?: string): Promise<void> {
-    const redisUrl = customUrl || process.env.REDIS_URL || 'redis://localhost:6379';
+    const redisUrl = (customUrl ?? process.env.REDIS_URL)?.trim();
+    if (!redisUrl) {
+      this.adapterConstructor = null;
+      this.logger.warn(
+        '⚠️ REDIS_URL no está definida o está vacía. Usando el adaptador en memoria estándar de Socket.IO.',
+      );
+      return;
+    }
+    const useTls = redisUrl.startsWith('rediss://');
 
     try {
       const pubClient = createClient({
         url: redisUrl,
         socket: {
+          ...(useTls ? { tls: true, rejectUnauthorized: false } : {}),
           reconnectStrategy: (retries: number) => {
             if (retries > 2) {
               return false; // No reintentar indefinidamente si Redis no está levantado
@@ -34,7 +43,14 @@ export class RedisIoAdapter extends IoAdapter {
 
       await Promise.all([pubClient.connect(), subClient.connect()]);
       this.adapterConstructor = createAdapter(pubClient, subClient);
-      this.logger.log(`⚡ RedisIoAdapter conectado exitosamente a Redis Pub/Sub (${redisUrl})`);
+      const safeHost = (() => {
+        try {
+          return new URL(redisUrl).host;
+        } catch {
+          return 'redis';
+        }
+      })();
+      this.logger.log(`⚡ RedisIoAdapter conectado exitosamente a Redis Pub/Sub (${safeHost})`);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       this.adapterConstructor = null;

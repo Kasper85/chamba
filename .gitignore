@@ -89,3 +89,11 @@ backups/
 
 # ODD tasks & artifacts
 odd/
+
+# AI Agent skill folders & temporary env files
+.agents/
+.claude/
+.cursor/
+.devin/
+*.env.tmp
+.env.*.tmp
