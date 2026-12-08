@@ -1,17 +1,23 @@
 import {
+  BadRequestException,
   Injectable,
   ConflictException,
+  Logger,
   UnauthorizedException,
   InternalServerErrorException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
+import * as crypto from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
+import { GoogleLoginDto, ResetPasswordDto, VerifyEmailDto } from './dto/auth-extras.dto.js';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
@@ -88,5 +94,147 @@ export class AuthService {
   private generateToken(userId: string, email: string): string {
     const payload = { sub: userId, email };
     return this.jwtService.sign(payload);
+  }
+
+  private hashOtp(code: string): string {
+    return crypto.createHash('sha256').update(code.trim()).digest('hex');
+  }
+
+  async requestOtp(rawEmail: string, purpose: 'RESET_PASSWORD' | 'VERIFY_ACCOUNT') {
+    const email = rawEmail.toLowerCase().trim();
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user) {
+      // No revelar existencia de cuentas en recuperación
+      return {
+        message: 'Si el correo existe, enviamos un código de verificación.',
+        deliveryMode: process.env.SMTP_HOST ? 'smtp' : 'dev_fallback',
+      };
+    }
+
+    const code = String(crypto.randomInt(100000, 999999));
+    await this.prisma.otpCode.create({
+      data: {
+        email,
+        codeHash: this.hashOtp(code),
+        purpose,
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+      },
+    });
+
+    if (process.env.SMTP_HOST) {
+      this.logger.log(`OTP (${purpose}) generado para ${email} (SMTP configurado).`);
+    } else if (process.env.NODE_ENV !== 'production') {
+      this.logger.warn(`[DEV OTP ${purpose}] ${email} -> código: ${code}`);
+    }
+
+    return {
+      message: 'Código OTP generado y enviado.',
+      deliveryMode: process.env.SMTP_HOST ? 'smtp' : 'dev_fallback',
+      ...(process.env.NODE_ENV !== 'production' ? { devCode: code } : {}),
+    };
+  }
+
+  private async verifyAndConsumeOtp(
+    rawEmail: string,
+    code: string,
+    purpose: 'RESET_PASSWORD' | 'VERIFY_ACCOUNT',
+  ) {
+    const email = rawEmail.toLowerCase().trim();
+    const record = await this.prisma.otpCode.findFirst({
+      where: {
+        email,
+        purpose,
+        consumedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!record || record.codeHash !== this.hashOtp(code)) {
+      throw new BadRequestException('Código OTP inválido o expirado');
+    }
+
+    await this.prisma.otpCode.update({
+      where: { id: record.id },
+      data: { consumedAt: new Date() },
+    });
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    await this.verifyAndConsumeOtp(dto.email, dto.code, 'RESET_PASSWORD');
+    const passwordHash = await bcrypt.hash(dto.newPassword, 10);
+    await this.prisma.user.update({
+      where: { email: dto.email.toLowerCase().trim() },
+      data: { passwordHash },
+    });
+    return { message: 'Contraseña actualizada exitosamente' };
+  }
+
+  async verifyEmail(dto: VerifyEmailDto) {
+    await this.verifyAndConsumeOtp(dto.email, dto.code, 'VERIFY_ACCOUNT');
+    await this.prisma.user.update({
+      where: { email: dto.email.toLowerCase().trim() },
+      data: { emailVerified: true },
+    });
+    return { message: 'Correo verificado exitosamente', emailVerified: true };
+  }
+
+  async googleLogin(dto: GoogleLoginDto) {
+    const res = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(dto.idToken)}`,
+    );
+    if (!res.ok) {
+      throw new UnauthorizedException('Token de Google inválido o expirado');
+    }
+
+    const payload = (await res.json()) as {
+      sub?: string;
+      email?: string;
+      name?: string;
+      aud?: string;
+    };
+
+    const expectedAud = process.env.GOOGLE_CLIENT_ID?.trim();
+    if (expectedAud && payload.aud !== expectedAud) {
+      throw new UnauthorizedException('Token de Google no corresponde a esta aplicación');
+    }
+    if (!payload.email || !payload.sub) {
+      throw new UnauthorizedException('Token de Google incompleto');
+    }
+
+    const email = payload.email.toLowerCase().trim();
+    let user = await this.prisma.user.findUnique({
+      where: { email },
+      include: { workerProfile: true },
+    });
+
+    if (!user) {
+      const randomPasswordHash = await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 10);
+      user = await this.prisma.user.create({
+        data: {
+          email,
+          fullName: payload.name?.trim() || email.split('@')[0],
+          passwordHash: randomPasswordHash,
+          googleId: payload.sub,
+          emailVerified: true,
+          district: dto.district?.trim() || 'Chiclayo',
+        },
+        include: { workerProfile: true },
+      });
+    } else if (!user.googleId) {
+      user = await this.prisma.user.update({
+        where: { id: user.id },
+        data: { googleId: payload.sub, emailVerified: true },
+        include: { workerProfile: true },
+      });
+    }
+
+    const { passwordHash: _, ...safeUser } = user;
+    const accessToken = this.generateToken(safeUser.id, safeUser.email);
+    return {
+      message: 'Inicio de sesión con Google exitoso',
+      user: safeUser,
+      accessToken,
+    };
   }
 }

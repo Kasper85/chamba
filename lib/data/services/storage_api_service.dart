@@ -85,4 +85,29 @@ class StorageApiService {
       return false;
     }
   }
+
+  /// Flujo completo: pide URL prefirmada, sube los bytes a R2 y retorna `publicUrl`.
+  Future<String> uploadBytes({
+    required Uint8List bytes,
+    required String filename,
+    String contentType = 'image/jpeg',
+    String folder = 'evidences',
+    String? token,
+  }) async {
+    final presigned = await getPresignedUploadUrl(
+      filename: filename,
+      contentType: contentType,
+      folder: folder,
+      token: token,
+    );
+    final ok = await uploadFileToPresignedUrl(
+      uploadUrl: presigned.uploadUrl,
+      bytes: bytes,
+      contentType: presigned.contentType,
+    );
+    if (!ok) {
+      throw const ApiException('No se pudo subir el archivo a Cloudflare R2');
+    }
+    return presigned.publicUrl;
+  }
 }

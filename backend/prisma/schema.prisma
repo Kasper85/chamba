@@ -67,6 +67,8 @@ model User {
   address      String?
   role         UserRole       @default(CLIENT)
   status       AccountStatus  @default(ACTIVE)
+  emailVerified Boolean       @default(false) @map("email_verified")
+  googleId     String?        @unique @map("google_id")
   createdAt    DateTime       @default(now()) @map("created_at")
   updatedAt    DateTime       @updatedAt @map("updated_at")
 
@@ -77,9 +79,13 @@ model User {
   wallet Wallet?
 
   // Relations to Marketplace
-  clientJobs     JobRequest[]    @relation("ClientJobs")
-  disputesOpened Dispute[]       @relation("DisputesOpened")
-  supportTickets SupportTicket[]
+  clientJobs          JobRequest[]         @relation("ClientJobs")
+  disputesOpened      Dispute[]            @relation("DisputesOpened")
+  supportTickets      SupportTicket[]
+  chatMessages        ChatMessage[]
+  savedAddresses      SavedAddress[]
+  savedPaymentMethods SavedPaymentMethod[]
+  deviceTokens        DeviceToken[]
 
   @@map("users")
 }
@@ -101,8 +107,9 @@ model WorkerProfile {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // Relations to Marketplace
-  assignedJobs JobRequest[] @relation("AssignedJobs")
-  bids         Bid[]        @relation("WorkerBids")
+  assignedJobs   JobRequest[]    @relation("AssignedJobs")
+  bids           Bid[]           @relation("WorkerBids")
+  portfolioItems PortfolioItem[]
 
   @@map("worker_profiles")
 }
@@ -180,6 +187,7 @@ model JobRequest {
   disputes        Dispute[]
   ratings         Rating[]
   supportTickets  SupportTicket[]
+  chatMessages    ChatMessage[]
 
   @@index([clientId])
   @@index([workerId])
@@ -268,4 +276,102 @@ model SupportTicket {
   @@index([jobRequestId])
   @@index([userId])
   @@map("support_tickets")
+}
+
+model ChatMessage {
+  id                 String     @id @default(uuid())
+  jobRequestId       String     @map("job_request_id")
+  senderId           String     @map("sender_id")
+  senderName         String     @map("sender_name")
+  isFromWorker       Boolean    @default(false) @map("is_from_worker")
+  text               String
+  isCounterOffer     Boolean    @default(false) @map("is_counter_offer")
+  offerAmount        Decimal?   @map("offer_amount") @db.Decimal(12, 2)
+  counterOfferStatus String?    @map("counter_offer_status")
+  createdAt          DateTime   @default(now()) @map("created_at")
+
+  jobRequest JobRequest @relation(fields: [jobRequestId], references: [id], onDelete: Cascade)
+  sender     User       @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([jobRequestId])
+  @@index([senderId])
+  @@map("chat_messages")
+}
+
+model PortfolioItem {
+  id              String        @id @default(uuid())
+  workerProfileId String        @map("worker_profile_id")
+  title           String
+  description     String?
+  beforeImageUrl  String        @map("before_image_url")
+  afterImageUrl   String        @map("after_image_url")
+  category        String?
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  workerProfile WorkerProfile @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
+
+  @@index([workerProfileId])
+  @@map("portfolio_items")
+}
+
+model SavedAddress {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  label     String
+  address   String
+  district  String
+  reference String?
+  latitude  Float?
+  longitude Float?
+  isDefault Boolean  @default(false) @map("is_default")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("saved_addresses")
+}
+
+model SavedPaymentMethod {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  type      String
+  label     String
+  last4     String?
+  isDefault Boolean  @default(false) @map("is_default")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("saved_payment_methods")
+}
+
+model DeviceToken {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  token     String   @unique
+  platform  String   @default("android")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("device_tokens")
+}
+
+model OtpCode {
+  id         String    @id @default(uuid())
+  email      String
+  codeHash   String    @map("code_hash")
+  purpose    String
+  expiresAt  DateTime  @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@index([email, purpose])
+  @@map("otp_codes")
 }

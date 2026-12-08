@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { UpsertWorkerProfileDto } from './dto/upsert-worker-profile.dto.js';
+import { CreatePortfolioItemDto } from './dto/portfolio-item.dto.js';
 
 @Injectable()
 export class WorkerProfileService {
@@ -77,5 +78,66 @@ export class WorkerProfileService {
         isAvailable: true,
       },
     });
+  }
+
+  async getMyPortfolio(userId: string) {
+    const profile = await this.prisma.workerProfile.findUnique({
+      where: { userId },
+    });
+    if (!profile) return [];
+
+    return this.prisma.portfolioItem.findMany({
+      where: { workerProfileId: profile.id },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async getPortfolioByWorkerId(workerProfileId: string) {
+    return this.prisma.portfolioItem.findMany({
+      where: { workerProfileId },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async addPortfolioItem(userId: string, dto: CreatePortfolioItemDto) {
+    const profile = await this.prisma.workerProfile.upsert({
+      where: { userId },
+      update: {},
+      create: {
+        userId,
+        bio: 'Técnico especialista en CHAMBA Perú',
+        specialty: dto.category ?? 'Servicios Generales',
+      },
+    });
+
+    return this.prisma.portfolioItem.create({
+      data: {
+        workerProfileId: profile.id,
+        title: dto.title.trim(),
+        description: dto.description?.trim(),
+        beforeImageUrl: dto.beforeImageUrl,
+        afterImageUrl: dto.afterImageUrl,
+        category: dto.category?.trim(),
+      },
+    });
+  }
+
+  async removePortfolioItem(userId: string, itemId: string) {
+    const profile = await this.prisma.workerProfile.findUnique({
+      where: { userId },
+    });
+    if (!profile) {
+      throw new NotFoundException('Perfil de trabajador no encontrado');
+    }
+
+    const item = await this.prisma.portfolioItem.findUnique({
+      where: { id: itemId },
+    });
+    if (!item || item.workerProfileId !== profile.id) {
+      throw new NotFoundException('Caso de portafolio no encontrado');
+    }
+
+    await this.prisma.portfolioItem.delete({ where: { id: itemId } });
+    return { success: true };
   }
 }

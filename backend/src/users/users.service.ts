@@ -1,6 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
+import {
+  CreateSavedAddressDto,
+  CreateSavedPaymentMethodDto,
+} from './dto/profile-extras.dto.js';
 
 @Injectable()
 export class UsersService {
@@ -34,5 +38,116 @@ export class UsersService {
 
     const { passwordHash: _, ...safeUser } = user;
     return safeUser;
+  }
+
+  // --- Saved Addresses CRUD ---
+  async listAddresses(userId: string) {
+    return this.prisma.savedAddress.findMany({
+      where: { userId },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
+    });
+  }
+
+  async createAddress(userId: string, dto: CreateSavedAddressDto) {
+    if (dto.isDefault) {
+      await this.prisma.savedAddress.updateMany({
+        where: { userId },
+        data: { isDefault: false },
+      });
+    }
+    return this.prisma.savedAddress.create({
+      data: {
+        userId,
+        label: dto.label.trim(),
+        address: dto.address.trim(),
+        district: dto.district.trim(),
+        reference: dto.reference?.trim(),
+        latitude: dto.latitude,
+        longitude: dto.longitude,
+        isDefault: dto.isDefault ?? false,
+      },
+    });
+  }
+
+  async setDefaultAddress(userId: string, addressId: string) {
+    const existing = await this.prisma.savedAddress.findUnique({
+      where: { id: addressId },
+    });
+    if (!existing || existing.userId !== userId) {
+      throw new NotFoundException('Dirección no encontrada');
+    }
+    await this.prisma.savedAddress.updateMany({
+      where: { userId },
+      data: { isDefault: false },
+    });
+    return this.prisma.savedAddress.update({
+      where: { id: addressId },
+      data: { isDefault: true },
+    });
+  }
+
+  async deleteAddress(userId: string, addressId: string) {
+    const existing = await this.prisma.savedAddress.findUnique({
+      where: { id: addressId },
+    });
+    if (!existing || existing.userId !== userId) {
+      throw new NotFoundException('Dirección no encontrada');
+    }
+    await this.prisma.savedAddress.delete({ where: { id: addressId } });
+    return { success: true };
+  }
+
+  // --- Saved Payment Methods CRUD ---
+  async listPaymentMethods(userId: string) {
+    return this.prisma.savedPaymentMethod.findMany({
+      where: { userId },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
+    });
+  }
+
+  async createPaymentMethod(userId: string, dto: CreateSavedPaymentMethodDto) {
+    if (dto.isDefault) {
+      await this.prisma.savedPaymentMethod.updateMany({
+        where: { userId },
+        data: { isDefault: false },
+      });
+    }
+    return this.prisma.savedPaymentMethod.create({
+      data: {
+        userId,
+        type: dto.type.trim().toUpperCase(),
+        label: dto.label.trim(),
+        last4: dto.last4?.trim(),
+        isDefault: dto.isDefault ?? false,
+      },
+    });
+  }
+
+  async setDefaultPaymentMethod(userId: string, methodId: string) {
+    const existing = await this.prisma.savedPaymentMethod.findUnique({
+      where: { id: methodId },
+    });
+    if (!existing || existing.userId !== userId) {
+      throw new NotFoundException('Método de pago no encontrado');
+    }
+    await this.prisma.savedPaymentMethod.updateMany({
+      where: { userId },
+      data: { isDefault: false },
+    });
+    return this.prisma.savedPaymentMethod.update({
+      where: { id: methodId },
+      data: { isDefault: true },
+    });
+  }
+
+  async deletePaymentMethod(userId: string, methodId: string) {
+    const existing = await this.prisma.savedPaymentMethod.findUnique({
+      where: { id: methodId },
+    });
+    if (!existing || existing.userId !== userId) {
+      throw new NotFoundException('Método de pago no encontrado');
+    }
+    await this.prisma.savedPaymentMethod.delete({ where: { id: methodId } });
+    return { success: true };
   }
 }

@@ -347,6 +347,50 @@ export class EventsGateway
   }
 
   /**
+   * Transmite coordenadas GPS en vivo del técnico durante EN_CAMINO / EN_SITIO.
+   */
+  @SubscribeMessage('updateJobLocation')
+  @UseGuards(WsJwtGuard)
+  async handleUpdateJobLocation(
+    @ConnectedSocket() client: Socket,
+    @MessageBody()
+    payload: {
+      jobRequestId: string;
+      latitude: number;
+      longitude: number;
+      heading?: number;
+    },
+  ) {
+    const user = client.data?.user as AuthenticatedUserPayload | undefined;
+    const userId = user?.sub;
+
+    if (this.prisma && userId) {
+      const job = await this.prisma.jobRequest.findUnique({
+        where: { id: payload.jobRequestId },
+        include: { worker: true },
+      });
+      if (job && job.worker?.userId !== userId) {
+        client.emit('error', {
+          message: 'Solo el técnico asignado puede emitir tracking GPS de esta chamba',
+        });
+        return { success: false, error: 'No autorizado' };
+      }
+    }
+
+    const room = `job:${payload.jobRequestId}`;
+    const locationData = {
+      jobRequestId: payload.jobRequestId,
+      latitude: payload.latitude,
+      longitude: payload.longitude,
+      heading: payload.heading ?? 0,
+      timestamp: new Date().toISOString(),
+    };
+
+    this.server.to(room).emit('workerLocationUpdated', locationData);
+    return { success: true, location: locationData };
+  }
+
+  /**
    * Consulta si un usuario específico está online consultando Redis.
    */
   @SubscribeMessage('checkUserOnline')

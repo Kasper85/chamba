@@ -3,6 +3,12 @@ import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { AuthService } from './auth.service.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
+import {
+  ForgotPasswordDto,
+  GoogleLoginDto,
+  ResetPasswordDto,
+  VerifyEmailDto,
+} from './dto/auth-extras.dto.js';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -24,5 +30,40 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'Credenciales inválidas o cuenta inactiva' })
   async login(@Body() loginDto: LoginDto) {
     return this.authService.login(loginDto);
+  }
+
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Solicitar código OTP para restablecer contraseña' })
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.authService.requestOtp(dto.email, 'RESET_PASSWORD');
+  }
+
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Restablecer contraseña con código OTP' })
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.authService.resetPassword(dto);
+  }
+
+  @Post('request-verification')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Solicitar código OTP de verificación de correo' })
+  requestVerification(@Body() dto: ForgotPasswordDto) {
+    return this.authService.requestOtp(dto.email, 'VERIFY_ACCOUNT');
+  }
+
+  @Post('verify-email')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verificar correo con código OTP' })
+  verifyEmail(@Body() dto: VerifyEmailDto) {
+    return this.authService.verifyEmail(dto);
+  }
+
+  @Post('google')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Iniciar sesión o registrarse con Google ID Token' })
+  googleLogin(@Body() dto: GoogleLoginDto) {
+    return this.authService.googleLogin(dto);
   }
 }

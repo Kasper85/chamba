@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { WorkerProfileService } from './worker-profile.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { UpsertWorkerProfileDto } from './dto/upsert-worker-profile.dto.js';
+import { CreatePortfolioItemDto } from './dto/portfolio-item.dto.js';
 
 @ApiTags('Worker Profile')
 @ApiBearerAuth()
@@ -48,5 +49,35 @@ export class WorkerProfileController {
     @Body() body: { isAvailable: boolean },
   ) {
     return this.workerProfileService.updateAvailability(user.id, body.isAvailable);
+  }
+
+  @Get('me/portfolio')
+  @ApiOperation({ summary: 'Listar casos de portafolio (Antes/Después) del trabajador autenticado' })
+  getMyPortfolio(@CurrentUser() user: { id: string }) {
+    return this.workerProfileService.getMyPortfolio(user.id);
+  }
+
+  @Get(':workerProfileId/portfolio')
+  @ApiOperation({ summary: 'Listar casos de portafolio de un especialista' })
+  getWorkerPortfolio(@Param('workerProfileId') workerProfileId: string) {
+    return this.workerProfileService.getPortfolioByWorkerId(workerProfileId);
+  }
+
+  @Post('me/portfolio')
+  @ApiOperation({ summary: 'Agregar caso Antes/Después al portafolio' })
+  addPortfolioItem(
+    @CurrentUser() user: { id: string },
+    @Body() dto: CreatePortfolioItemDto,
+  ) {
+    return this.workerProfileService.addPortfolioItem(user.id, dto);
+  }
+
+  @Delete('me/portfolio/:itemId')
+  @ApiOperation({ summary: 'Eliminar caso del portafolio' })
+  removePortfolioItem(
+    @CurrentUser() user: { id: string },
+    @Param('itemId') itemId: string,
+  ) {
+    return this.workerProfileService.removePortfolioItem(user.id, itemId);
   }
 }
