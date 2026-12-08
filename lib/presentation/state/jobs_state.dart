@@ -27,7 +27,7 @@ class JobsState extends ChangeNotifier {
   final LocalCacheService _localCache;
   final bool _useMockData;
 
-  final List<JobRequest> _jobs = List.from(MockData.initialJobs);
+  late final List<JobRequest> _jobs;
   String? _activeJobId;
   bool _isLoadingJobs = false;
   String? _jobsError;
@@ -41,6 +41,7 @@ class JobsState extends ChangeNotifier {
     required this._localCache,
     bool? useMockData,
   }) : _useMockData = useMockData ?? AppConfig.useMockData {
+    _jobs = _useMockData ? List.from(MockData.initialJobs) : [];
     _activeJobId = _jobs.isNotEmpty ? _jobs.first.id : null;
   }
 
@@ -54,7 +55,7 @@ class JobsState extends ChangeNotifier {
   DisputesApiService get disputesApi => _disputesApi;
 
   JobRequest? get activeJob {
-    if (_activeJobId == null) return null;
+    if (_activeJobId == null || _jobs.isEmpty) return null;
     return _jobs.firstWhere(
       (j) => j.id == _activeJobId,
       orElse: () => _jobs.first,

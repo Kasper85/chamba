@@ -73,6 +73,26 @@ class _PostJobScreenState extends State<PostJobScreen> {
     } else {
       _titleController.text = 'Reparación de ${_selectedCategory.name.toLowerCase()}';
     }
+    _restoreOfflineDraft();
+  }
+
+  Future<void> _restoreOfflineDraft() async {
+    final draft = await widget.appState.localCache.loadJobDraft();
+    if (!mounted || draft == null) return;
+    setState(() {
+      final savedTitle = draft['title'] as String?;
+      final savedDesc = draft['description'] as String?;
+      final savedBudget = (draft['budget'] as num?)?.toDouble();
+      if (savedTitle != null && savedTitle.isNotEmpty) {
+        _titleController.text = savedTitle;
+      }
+      if (savedDesc != null && savedDesc.isNotEmpty) {
+        _descriptionController.text = savedDesc;
+      }
+      if (savedBudget != null && savedBudget >= 20.0) {
+        _proposedBudget = savedBudget;
+      }
+    });
   }
 
   void _toggleSos(bool val) {
@@ -96,6 +116,14 @@ class _PostJobScreenState extends State<PostJobScreen> {
 
   @override
   void dispose() {
+    if (!_isPublishing && _descriptionController.text.trim().isNotEmpty) {
+      widget.appState.localCache.saveJobDraft({
+        'title': _titleController.text.trim(),
+        'description': _descriptionController.text.trim(),
+        'budget': _proposedBudget,
+        'district': _districtController.text.trim(),
+      });
+    }
     _titleController.dispose();
     _descriptionController.dispose();
     _addressController.dispose();

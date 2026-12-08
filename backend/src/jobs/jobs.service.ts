@@ -894,7 +894,8 @@ export class JobsService {
         );
       }
     } catch (e) {
-      this.logger.error(`Error al registrar incidente de reputación: ${e}`);
+      const msg = e instanceof Error ? e.message : String(e);
+      this.logger.error(`Error al registrar incidente de reputación: ${msg}`);
     }
   }
 
@@ -961,7 +962,8 @@ export class JobsService {
           });
         }
       } catch (e) {
-        this.logger.warn(`No se pudo actualizar el promedio del técnico: ${e}`);
+        const msg = e instanceof Error ? e.message : String(e);
+        this.logger.warn(`No se pudo actualizar el promedio del técnico: ${msg}`);
       }
     }
 
