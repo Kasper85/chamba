@@ -1,9 +1,12 @@
-import { Controller, Get, Query } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { StorageService } from './storage.service.js';
 import { UploadUrlQueryDto } from './dto/upload-url-query.dto.js';
 
 @ApiTags('Storage (Cloudflare R2 / S3)')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
 @Controller('storage')
 export class StorageController {
   constructor(private readonly storageService: StorageService) {}

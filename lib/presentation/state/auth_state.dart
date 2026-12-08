@@ -31,7 +31,7 @@ class AuthState extends ChangeNotifier {
   UserRole _currentRole = UserRole.client;
   UserAccount? _currentUser;
   String? _authToken;
-  final List<WorkerProfile> _workers = List.from(MockData.mockWorkers);
+  late final List<WorkerProfile> _workers;
 
   // Nearby Workers State (PostGIS)
   List<WorkerProfile> _nearbyWorkers = [];
@@ -59,7 +59,9 @@ class AuthState extends ChangeNotifier {
     required this._locationApi,
     required this._eventsSocket,
     bool? useMockData,
-  }) : _useMockData = useMockData ?? AppConfig.useMockData;
+  }) : _useMockData = useMockData ?? AppConfig.useMockData {
+    _workers = _useMockData ? List.from(MockData.mockWorkers) : [];
+  }
 
   // Profile getters & setters
   String get clientName => _currentUser?.fullName ?? _mockClientName;
@@ -196,12 +198,29 @@ class AuthState extends ChangeNotifier {
         phone: user.phone ?? '+51 974 000 000',
         dni: '72384910',
         experienceYears: 5,
-        portfolioCases: _workers.first.portfolioCases,
-        reviews: _workers.first.reviews,
+        portfolioCases: _workers.isNotEmpty ? _workers.first.portfolioCases : const [],
+        reviews: _workers.isNotEmpty ? _workers.first.reviews : const [],
         isAvailable: _isWorkerAvailable,
       );
     }
-    return _workers.first;
+    if (_workers.isNotEmpty) return _workers.first;
+    return const WorkerProfile(
+      id: 'worker-guest',
+      name: 'Especialista Chamba',
+      avatarInitials: 'EC',
+      rating: 5.0,
+      completedJobs: 0,
+      isVerified: false,
+      skills: ['Servicios Generales'],
+      bio: 'Técnico especialista en CHAMBA Perú.',
+      baseRate: 40.0,
+      serviceRadiusKm: 15,
+      district: 'Chiclayo',
+      phone: '',
+      dni: '',
+      experienceYears: 1,
+      reviews: [],
+    );
   }
 
   Future<void> fetchNearbyWorkers({
