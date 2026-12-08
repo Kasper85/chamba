@@ -13,6 +13,9 @@ class EventsSocketService {
   final _counterOfferController = StreamController<Map<String, dynamic>>.broadcast();
   final _bidAcceptedController = StreamController<Map<String, dynamic>>.broadcast();
   final _newJobAvailableController = StreamController<Map<String, dynamic>>.broadcast();
+  final _chatMessageController = StreamController<Map<String, dynamic>>.broadcast();
+  final _chatMessageUpdatedController = StreamController<Map<String, dynamic>>.broadcast();
+  final _workerLocationController = StreamController<Map<String, dynamic>>.broadcast();
 
   EventsSocketService({required this.apiClient});
 
@@ -22,6 +25,9 @@ class EventsSocketService {
   Stream<Map<String, dynamic>> get onCounterOfferReceived => _counterOfferController.stream;
   Stream<Map<String, dynamic>> get onBidAccepted => _bidAcceptedController.stream;
   Stream<Map<String, dynamic>> get onNewJobAvailable => _newJobAvailableController.stream;
+  Stream<Map<String, dynamic>> get onChatMessageReceived => _chatMessageController.stream;
+  Stream<Map<String, dynamic>> get onChatMessageUpdated => _chatMessageUpdatedController.stream;
+  Stream<Map<String, dynamic>> get onWorkerLocationUpdated => _workerLocationController.stream;
 
   /// Convierte la URL HTTP/HTTPS de la API en una URL WebSocket (`ws://` / `wss://`).
   static String resolveSocketUrl(String baseUrl) {
@@ -105,7 +111,41 @@ class EventsSocketService {
       }
     });
 
+    _socket!.on('chatMessageReceived', (data) {
+      if (data is Map) {
+        _chatMessageController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
+    _socket!.on('chatMessageUpdated', (data) {
+      if (data is Map) {
+        _chatMessageUpdatedController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
+    _socket!.on('workerLocationUpdated', (data) {
+      if (data is Map) {
+        _workerLocationController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
     _socket!.connect();
+  }
+
+  /// Emite coordenadas GPS en vivo durante EN_CAMINO
+  void emitUpdateJobLocation({
+    required String jobRequestId,
+    required double latitude,
+    required double longitude,
+    double heading = 0.0,
+  }) {
+    if (_socket == null || !_isConnected) return;
+    _socket!.emit('updateJobLocation', {
+      'jobRequestId': jobRequestId,
+      'latitude': latitude,
+      'longitude': longitude,
+      'heading': heading,
+    });
   }
 
   void disconnect() {

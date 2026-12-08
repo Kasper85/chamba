@@ -1,17 +1,26 @@
 import 'package:flutter/material.dart';
+import '../../core/config/app_config.dart';
 import '../../data/mock/mock_data.dart';
 import '../../data/models/app_notification.dart';
 import '../../data/models/chat_message.dart';
 import '../../data/models/job_request.dart';
+import '../../data/services/chat_api_service.dart';
 
 /// Estado de mensajería en chat, contraofertas en chat y notificaciones.
 class ChatState extends ChangeNotifier {
-  final List<ChatMessage> _chatMessages =
-      List.from(MockData.initialChatMessages);
+  final ChatApiService? _chatApi;
+  final bool _useMockData;
+  late final List<ChatMessage> _chatMessages;
   final List<AppNotification> _notifications = [];
 
-  ChatState() {
-    _notifications.addAll([
+  ChatState({
+    this._chatApi,
+    bool? useMockData,
+  }) : _useMockData = useMockData ?? AppConfig.useMockData {
+    _chatMessages =
+        _useMockData ? List.from(MockData.initialChatMessages) : [];
+    if (_useMockData) {
+      _notifications.addAll([
       AppNotification(
         id: 'notif-1',
         title: '¡Nueva oferta recibida!',
@@ -39,6 +48,32 @@ class ChatState extends ChangeNotifier {
         icon: Icons.check_circle_outline,
       ),
     ]);
+    }
+  }
+
+  Future<void> fetchMessages({
+    required String jobId,
+    required String? token,
+  }) async {
+    if (_useMockData || _chatApi == null || token == null) return;
+    try {
+      final remote = await _chatApi.getMessages(jobId: jobId, token: token);
+      _chatMessages.removeWhere((m) => m.jobId == jobId);
+      _chatMessages.addAll(remote);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  void handleIncomingChatMessage(Map<String, dynamic> data) {
+    final msg = ChatApiService.fromBackendJson(data);
+    if (msg.id.isEmpty) return;
+    final idx = _chatMessages.indexWhere((m) => m.id == msg.id);
+    if (idx >= 0) {
+      _chatMessages[idx] = msg;
+    } else {
+      _chatMessages.add(msg);
+    }
+    notifyListeners();
   }
 
   List<AppNotification> get notifications => List.unmodifiable(_notifications);
@@ -73,6 +108,7 @@ class ChatState extends ChangeNotifier {
     required String senderId,
     required String senderName,
     double? proposalAmount,
+    String? token,
   }) {
     final message = ChatMessage(
       id: 'msg-${DateTime.now().millisecondsSinceEpoch}',
@@ -87,6 +123,18 @@ class ChatState extends ChangeNotifier {
 
     _chatMessages.add(message);
     notifyListeners();
+
+    if (!_useMockData && _chatApi != null && token != null) {
+      _chatApi
+          .sendMessage(jobId: jobId, text: text, token: token)
+          .then((persisted) {
+        final idx = _chatMessages.indexWhere((m) => m.id == message.id);
+        if (idx >= 0) {
+          _chatMessages[idx] = persisted;
+          notifyListeners();
+        }
+      }, onError: (_) {});
+    }
   }
 
   void sendInChatCounterOffer({
@@ -95,14 +143,16 @@ class ChatState extends ChangeNotifier {
     required bool isFromWorker,
     required String senderId,
     required String senderName,
+    String? token,
   }) {
+    final text = 'Propuesta directa en chat: S/. ${amount.toStringAsFixed(0)}';
     final message = ChatMessage(
       id: 'msg-${DateTime.now().millisecondsSinceEpoch}',
       jobId: jobId,
       senderId: senderId,
       senderName: senderName,
       isFromWorker: isFromWorker,
-      text: 'Propuesta directa en chat: S/. ${amount.toStringAsFixed(0)}',
+      text: text,
       proposalAmount: amount,
       isCounterOffer: true,
       offerAmount: amount,
@@ -125,6 +175,24 @@ class ChatState extends ChangeNotifier {
     );
 
     notifyListeners();
+
+    if (!_useMockData && _chatApi != null && token != null) {
+      _chatApi
+          .sendMessage(
+        jobId: jobId,
+        text: text,
+        token: token,
+        isCounterOffer: true,
+        offerAmount: amount,
+      )
+          .then((persisted) {
+        final idx = _chatMessages.indexWhere((m) => m.id == message.id);
+        if (idx >= 0) {
+          _chatMessages[idx] = persisted;
+          notifyListeners();
+        }
+      }, onError: (_) {});
+    }
   }
 
   void acceptInChatCounterOffer({
