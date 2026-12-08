@@ -713,6 +713,7 @@ class AppState extends ChangeNotifier {
         messageId: messageId,
         jobId: jobId,
         jobs: jobsState.rawJobs,
+        token: authState.authToken,
       );
 
   void rejectInChatCounterOffer({
@@ -729,6 +730,7 @@ class AppState extends ChangeNotifier {
           : (authState.currentUser?.id ?? 'client-1'),
       senderName:
           isFromWorker ? currentWorkerProfile.name : authState.clientName,
+      token: authState.authToken,
     );
   }
 

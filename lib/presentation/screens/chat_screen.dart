@@ -30,6 +30,8 @@ class _ChatScreenState extends State<ChatScreen> {
   void initState() {
     super.initState();
     widget.appState.addListener(_onStateChange);
+    widget.appState.joinJobRoom(widget.job.id);
+    widget.appState.fetchChatMessages(widget.job.id);
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
   }
 
