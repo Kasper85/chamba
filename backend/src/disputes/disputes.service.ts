@@ -417,7 +417,7 @@ export class DisputesService {
         }
       : null;
 
-    const { openedBy, jobRequest, ...disputeData } = dispute;
+    const { openedBy: _openedBy, jobRequest: _jobRequest, ...disputeData } = dispute;
 
     return {
       dispute: {
@@ -497,7 +497,7 @@ export class DisputesService {
         }
       : null;
 
-    const { openedBy, jobRequest, ...disputeData } = dispute;
+    const { openedBy: _openedBy, jobRequest: _jobRequest, ...disputeData } = dispute;
 
     return {
       dispute: {

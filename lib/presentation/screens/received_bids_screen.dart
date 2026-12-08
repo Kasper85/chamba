@@ -647,7 +647,9 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
                 ...sortedBids.map((bid) {
                   final worker = widget.appState.workers.firstWhere(
                     (w) => w.id == bid.workerId,
-                    orElse: () => widget.appState.workers.first,
+                    orElse: () => widget.appState.workers.isNotEmpty
+                        ? widget.appState.workers.first
+                        : widget.appState.currentWorkerProfile,
                   );
                   return ReceivedBidCard(
                     bid: bid,
