@@ -1,3 +1,6 @@
+-- Enable PostGIS extension from the initial migration (Supabase compatibility)
+CREATE EXTENSION IF NOT EXISTS postgis;
+
 -- CreateEnum
 CREATE TYPE "AccountStatus" AS ENUM ('ACTIVE', 'INACTIVE', 'SUSPENDED');
 

@@ -23,6 +23,17 @@ class EventsSocketService {
   Stream<Map<String, dynamic>> get onBidAccepted => _bidAcceptedController.stream;
   Stream<Map<String, dynamic>> get onNewJobAvailable => _newJobAvailableController.stream;
 
+  /// Convierte la URL HTTP/HTTPS de la API en una URL WebSocket (`ws://` / `wss://`).
+  static String resolveSocketUrl(String baseUrl) {
+    final uri = Uri.parse(baseUrl.trim());
+    final wsScheme = switch (uri.scheme.toLowerCase()) {
+      'https' || 'wss' => 'wss',
+      _ => 'ws',
+    };
+    final portSegment = uri.hasPort ? ':${uri.port}' : '';
+    return '$wsScheme://${uri.host}$portSegment';
+  }
+
   /// Inicializa la conexión Socket.IO con el token JWT en el handshake
   void connect(String token) {
     if (_socket != null && _socket!.connected) {
@@ -31,8 +42,7 @@ class EventsSocketService {
 
     disconnect();
 
-    final uri = Uri.parse(apiClient.baseUrl);
-    final socketUrl = '${uri.scheme}://${uri.host}:${uri.port}';
+    final socketUrl = resolveSocketUrl(apiClient.baseUrl);
 
     _socket = io.io(
       socketUrl,
