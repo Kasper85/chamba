@@ -583,6 +583,12 @@ export class JobsService {
 
         JobStateMachine.assertCanTransition(job.status as unknown as JobStatus, JobStatus.ACEPTADA);
 
+        if (bid.status !== 'PENDIENTE' && bid.status !== 'CONTRAOFERTA') {
+          throw new BadRequestException(
+            `Solo se pueden aceptar ofertas en estado PENDIENTE o CONTRAOFERTA (estado actual: "${bid.status}").`,
+          );
+        }
+
         const price = Number(bid.counterAmount ?? bid.amount);
         const serviceFee = 2.0;
         const totalRequired = Number((price + serviceFee).toFixed(2));
@@ -602,7 +608,25 @@ export class JobsService {
           },
         });
 
-        if (!existingHold) {
+        if (existingHold) {
+          const refundedEntry = await tx.ledgerEntry.findFirst({
+            where: {
+              jobRequestId: jobId,
+              type: 'REFUND_ESCROW',
+            },
+          });
+          if (refundedEntry) {
+            throw new ConflictException(
+              'La garantía de esta chamba ya fue reembolsada; no se puede reutilizar.',
+            );
+          }
+          const heldAmount = Math.abs(Number(existingHold.amount));
+          if (Math.abs(heldAmount - totalRequired) > 0.01) {
+            throw new BadRequestException(
+              `La retención existente (S/ ${heldAmount.toFixed(2)}) no coincide con el total requerido (S/ ${totalRequired.toFixed(2)}).`,
+            );
+          }
+        } else {
           const balanceResult = await tx.$queryRaw<{ balance: number }[]>`
             SELECT COALESCE(SUM(amount), 0)::float AS balance
             FROM "ledger_entries"
@@ -655,6 +679,7 @@ export class JobsService {
           where: {
             jobRequestId: jobId,
             id: { not: bidId },
+            status: { in: ['PENDIENTE', 'CONTRAOFERTA'] },
           },
           data: { status: 'RECHAZADA' },
         });
@@ -761,13 +786,19 @@ export class JobsService {
     }
 
     if (!pin || !job.securityPin || pin.trim() !== job.securityPin) {
-      const nextAttempts = (job.pinAttempts ?? 0) + 1;
+      const updated = await this.prisma.jobRequest.update({
+        where: { id: job.id },
+        data: {
+          pinAttempts: { increment: 1 },
+        },
+        select: { pinAttempts: true },
+      });
+      const nextAttempts = updated?.pinAttempts ?? ((job.pinAttempts ?? 0) + 1);
       if (nextAttempts >= 5) {
         const lockedUntil = new Date(now.getTime() + 5 * 60 * 1000);
         await this.prisma.jobRequest.update({
           where: { id: job.id },
           data: {
-            pinAttempts: nextAttempts,
             pinLockedUntil: lockedUntil,
           },
         });
@@ -779,12 +810,6 @@ export class JobsService {
         });
       }
 
-      await this.prisma.jobRequest.update({
-        where: { id: job.id },
-        data: {
-          pinAttempts: nextAttempts,
-        },
-      });
       throw new BadRequestException({
         code: 'PIN_INCORRECTO',
         message: `PIN de seguridad incorrecto. Te quedan ${5 - nextAttempts} intento(s).`,
@@ -863,16 +888,29 @@ export class JobsService {
       if (!isWorker) {
         throw new ForbiddenException('Solo el chambeador asignado puede avanzar esta fase');
       }
-      // L1: Rechazar EN_CAMINO y fases siguientes si no existe retención de garantía en Escrow
+      // L1 + L7b: Rechazar EN_CAMINO y fases siguientes si no existe retención vigente igual a precio + S/ 2
       const holdEntry = await this.prisma.ledgerEntry.findFirst({
         where: {
           jobRequestId: jobId,
           type: 'HOLD_ESCROW',
         },
       });
-      if (!holdEntry) {
+      const refundEntry = await this.prisma.ledgerEntry.findFirst({
+        where: {
+          jobRequestId: jobId,
+          type: 'REFUND_ESCROW',
+        },
+      });
+      if (!holdEntry || refundEntry) {
         throw new BadRequestException(
-          'No existe retención de garantía (Escrow) para esta chamba. El cliente debe pagar al aceptar la oferta.',
+          'No existe retención de garantía (Escrow) vigente para esta chamba. El cliente debe pagar al aceptar la oferta.',
+        );
+      }
+      const expectedHold = Number((Number(job.agreedPrice ?? job.budget) + 2.0).toFixed(2));
+      const heldAmount = Math.abs(Number(holdEntry.amount));
+      if (Math.abs(heldAmount - expectedHold) > 0.01) {
+        throw new BadRequestException(
+          `La retención en garantía (S/ ${heldAmount.toFixed(2)}) no coincide con el monto requerido (S/ ${expectedHold.toFixed(2)}).`,
         );
       }
     }

@@ -292,45 +292,6 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> fetchWallet() =>
       walletState.fetchWallet(token: authState.authToken);
 
-  Future<bool> holdEscrowFunds({
-    required String jobId,
-    required double amount,
-  }) =>
-      walletState.holdEscrowFunds(
-        token: authState.authToken,
-        jobId: jobId,
-        amount: amount,
-        jobs: jobsState.rawJobs,
-      );
-
-  Future<bool> releaseEscrowFunds({
-    required String jobId,
-    required String workerUserId,
-    required double amount,
-  }) =>
-      walletState.releaseEscrowFunds(
-        token: authState.authToken,
-        jobId: jobId,
-        workerUserId: workerUserId,
-        amount: amount,
-        jobs: jobsState.rawJobs,
-        onNotification: chatState.addNotification,
-      );
-
-  Future<bool> refundEscrowFunds({
-    required String jobId,
-    bool isWorkerOnTheWay = false,
-    String? workerUserId,
-  }) =>
-      walletState.refundEscrowFunds(
-        token: authState.authToken,
-        jobId: jobId,
-        jobs: jobsState.rawJobs,
-        onNotification: chatState.addNotification,
-        isWorkerOnTheWay: isWorkerOnTheWay,
-        workerUserId: workerUserId,
-      );
-
   // --- Delegación JobsState ---
   List<JobRequest> get jobs => jobsState.jobs;
   bool get isLoadingJobs => jobsState.isLoadingJobs;

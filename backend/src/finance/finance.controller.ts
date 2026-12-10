@@ -29,7 +29,8 @@ export class FinanceController {
   }
 
   @Post('escrow/hold')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPPORT', 'ADMIN')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Retener fondos en Escrow cuando el cliente acepta una propuesta',
@@ -53,7 +54,8 @@ export class FinanceController {
 
   @Post('escrow/release')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPPORT', 'ADMIN')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Liberar fondos retenidos en Escrow al técnico tras confirmar culminación del trabajo',
@@ -77,7 +79,8 @@ export class FinanceController {
 
   @Post('escrow/refund')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPPORT', 'ADMIN')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Reembolsar fondos de Escrow al cliente (con compensación opcional al técnico)',

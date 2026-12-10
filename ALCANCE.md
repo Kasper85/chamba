@@ -81,6 +81,27 @@ Las referencias `archivo:línea` son de `main` en `6dfe19e`; compruébalas antes
 - [x] Al publicar se avisa la tarifa de S/ 2.
 - [x] Si la oferta iguala el presupuesto: etiqueta **"Acepta tu precio"**. No se asigna sola.
 
+## L7b — Correcciones de la revisión de L1–L7 (backend) · hacer ANTES de L8
+Encontradas leyendo el código; ninguna prueba actual las cubre.
+
+**1. Endpoints de dinero abiertos.** `POST /finance/escrow/hold`, `/release` y `/refund` siguen disponibles para cualquier usuario (`finance.controller.ts`):
+- Retener S/ 1 en una chamba y luego aceptar: `acceptBid` encuentra una retención y no cobra más, pero al confirmar el técnico recibe el precio completo.
+- `release` admite un `amount` mayor que lo retenido y un `workerUserId` cualquiera: crea saldo de la nada.
+- Tras un `refund`, `releaseEscrow` paga igual, porque solo mira `RELEASE_ESCROW`.
+
+- [x] Los tres endpoints quedan restringidos a `SUPPORT`/`ADMIN`; quitar de la app los métodos que ya no se usan.
+- [x] `acceptBid` y el paso a `EN_CAMINO` exigen una retención igual a precio + S/ 2 y no reembolsada.
+- [x] `releaseEscrow` rechaza montos mayores que lo retenido y chambas ya reembolsadas.
+
+**2. Se puede aceptar una oferta retirada.** `acceptBid` no revisa el estado de la oferta.
+- [x] Solo se aceptan ofertas `PENDIENTE` o `CONTRAOFERTA` (sin romper la idempotencia del doble toque).
+- [x] Al rechazar las demás ofertas no se pisa el estado `RETIRADA`.
+
+**3. Límite de PIN con peticiones simultáneas.** El contador se lee y luego se escribe.
+- [x] Incremento atómico, para que no se puedan superar los 5 intentos en paralelo.
+
+- [x] Una prueba unitaria por cada caso anterior.
+
 ## L8 — Foto con cámara en SOS (app)
 **Hoy:** al tomar la foto la app vuelve al inicio. Causa probable (**sin reproducir**): Android recrea la actividad y no se usa `retrieveLostData()`.
 
