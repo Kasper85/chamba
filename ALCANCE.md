@@ -133,9 +133,9 @@ La foto sirve para que **la IA detecte el problema**.
 - [ ] Probarlo de punta a punta depende de que L9 tenga `R2_*` configurado; si no, dejarlo anotado como no verificado.
 
 ## L11 — Métodos de pago y chat (app)
-- [ ] Quitar **"Efectivo contra entrega"** de todas partes.
-- [ ] El método elegido (Yape/Plin o Tarjeta, DEMO) se guarda y aparece preseleccionado en la recarga de L1; sin número de tarjeta inventado.
-- [ ] El chat solo es local: marcarlo como **"Próximamente"**, sin simular envíos.
+- [x] Quitar **"Efectivo contra entrega"** de todas partes.
+- [x] El método elegido (Yape/Plin o Tarjeta, DEMO) se guarda y aparece preseleccionado en la recarga de L1; sin número de tarjeta inventado.
+- [x] El chat solo es local: marcarlo como **"Próximamente"**, sin simular envíos.
 
 ## L12 — Revisión general y entrega
 - [ ] `flutter analyze`, `flutter test`, build y pruebas del backend.

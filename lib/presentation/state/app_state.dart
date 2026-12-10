@@ -34,6 +34,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   final LocalCacheService _localCache;
   bool _hasConnectedSocketOnce = false;
   bool _lastKnownSocketConnected = false;
+  String _preferredPaymentMethod = 'YAPE_PLIN_DEMO';
 
   late final AuthState authState;
   late final JobsState jobsState;
@@ -276,7 +277,22 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       authState.setSession(user, token);
   Future<void> updateUser(UserAccount user) => authState.updateUser(user);
   Future<void> logout() => authState.logout();
-  Future<bool> restoreSession() => authState.restoreSession();
+  String get preferredPaymentMethod => _preferredPaymentMethod;
+
+  Future<void> setPreferredPaymentMethod(String method) async {
+    if (method != 'YAPE_PLIN_DEMO' && method != 'TARJETA_DEMO') return;
+    _preferredPaymentMethod = method;
+    await _localCache.savePreferredPaymentMethod(method);
+    notifyListeners();
+  }
+
+  Future<bool> restoreSession() async {
+    final savedMethod = await _localCache.loadPreferredPaymentMethod();
+    if (savedMethod == 'YAPE_PLIN_DEMO' || savedMethod == 'TARJETA_DEMO') {
+      _preferredPaymentMethod = savedMethod!;
+    }
+    return authState.restoreSession();
+  }
   Future<void> refreshUserProfile() => authState.refreshUserProfile();
   void switchRole(UserRole role) => authState.switchRole(role);
   void toggleUserRole() => authState.toggleUserRole();

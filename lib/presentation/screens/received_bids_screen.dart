@@ -403,28 +403,46 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
               ),
               OutlinedButton(
                 onPressed: () {
+                  final altMethod =
+                      widget.appState.preferredPaymentMethod == 'TARJETA_DEMO'
+                          ? 'YAPE_PLIN_DEMO'
+                          : 'TARJETA_DEMO';
                   Navigator.of(ctx).pop();
                   _executeAcceptAndHold(
                     bid,
                     agreedPrice,
                     totalEscrow,
-                    paymentMethod: 'TARJETA_DEMO',
+                    paymentMethod: altMethod,
                   );
                 },
-                child: const Text('Tarjeta (DEMO)'),
+                child: Text(
+                  widget.appState.preferredPaymentMethod == 'TARJETA_DEMO'
+                      ? 'Yape / Plin (DEMO)'
+                      : 'Tarjeta (DEMO)',
+                ),
               ),
               ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF7209B7)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor:
+                      widget.appState.preferredPaymentMethod == 'TARJETA_DEMO'
+                          ? AppColors.primary
+                          : const Color(0xFF7209B7),
+                ),
                 onPressed: () {
                   Navigator.of(ctx).pop();
                   _executeAcceptAndHold(
                     bid,
                     agreedPrice,
                     totalEscrow,
-                    paymentMethod: 'YAPE_PLIN_DEMO',
+                    paymentMethod: widget.appState.preferredPaymentMethod,
                   );
                 },
-                child: const Text('Yape / Plin (DEMO)', style: TextStyle(color: Colors.white)),
+                child: Text(
+                  widget.appState.preferredPaymentMethod == 'TARJETA_DEMO'
+                      ? 'Tarjeta (DEMO)'
+                      : 'Yape / Plin (DEMO)',
+                  style: const TextStyle(color: Colors.white),
+                ),
               ),
             ],
           ),
