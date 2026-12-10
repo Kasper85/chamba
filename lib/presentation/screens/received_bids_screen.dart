@@ -713,6 +713,7 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
                   return ReceivedBidCard(
                     bid: bid,
                     worker: worker,
+                    jobBudget: _currentJob.budget,
                     isPlayingVoice: _currentlyPlayingBidId == bid.id,
                     playbackSecond: _playbackSecond,
                     onViewProfile: () {

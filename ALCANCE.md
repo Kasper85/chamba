@@ -77,9 +77,9 @@ Las referencias `archivo:línea` son de `main` en `6dfe19e`; compruébalas antes
 - [x] La oferta entrante muestra los datos reales del técnico, no `4.9 / 42 / verificado` fijos (`jobs_state.dart:1088-1090`).
 
 ## L7 — Oferta y tarifa claras (app)
-- [ ] La tarjeta de oferta muestra **"S/ 70 + S/ 2 = S/ 72"** (según la oferta o contraoferta).
-- [ ] Al publicar se avisa la tarifa de S/ 2.
-- [ ] Si la oferta iguala el presupuesto: etiqueta **"Acepta tu precio"**. No se asigna sola.
+- [x] La tarjeta de oferta muestra **"S/ 70 + S/ 2 = S/ 72"** (según la oferta o contraoferta).
+- [x] Al publicar se avisa la tarifa de S/ 2.
+- [x] Si la oferta iguala el presupuesto: etiqueta **"Acepta tu precio"**. No se asigna sola.
 
 ## L8 — Foto con cámara en SOS (app)
 **Hoy:** al tomar la foto la app vuelve al inicio. Causa probable (**sin reproducir**): Android recrea la actividad y no se usa `retrieveLostData()`.
