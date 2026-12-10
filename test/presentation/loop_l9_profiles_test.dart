@@ -139,8 +139,8 @@ void main() {
 
       expect(find.text('Métodos de Pago Preferidos'), findsNWidgets(2)); // Tile + Modal Header
       expect(find.textContaining('Pagos 100% simulados'), findsOneWidget);
-      expect(find.text('Yape / Plin (Simulado)'), findsOneWidget);
-      expect(find.text('Tarjeta Débito/Crédito (Simulada)'), findsOneWidget);
+      expect(find.text('Yape / Plin (DEMO)'), findsAtLeastNWidgets(1));
+      expect(find.text('Tarjeta Débito / Crédito (DEMO)'), findsOneWidget);
     });
 
     testWidgets('Botón Seguridad y Verificación DNI muestra etiqueta DEMO explícita', (WidgetTester tester) async {

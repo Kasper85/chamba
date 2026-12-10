@@ -27,11 +27,14 @@ export 'auth_state.dart' show UserRole;
 
 /// Coordinador central de estado de la app que delega en sub-estados por dominio:
 /// [AuthState], [JobsState], [WalletState] y [ChatState].
-class AppState extends ChangeNotifier {
+class AppState extends ChangeNotifier with WidgetsBindingObserver {
   final ApiClient _apiClient;
   final LocationApiService _locationApi;
   final EventsSocketService _eventsSocket;
   final LocalCacheService _localCache;
+  bool _hasConnectedSocketOnce = false;
+  bool _lastKnownSocketConnected = false;
+  String _preferredPaymentMethod = 'YAPE_PLIN_DEMO';
 
   late final AuthState authState;
   late final JobsState jobsState;
@@ -122,11 +125,51 @@ class AppState extends ChangeNotifier {
         onNotification: chatState.addNotification,
       ),
     );
-    _eventsSocket.onConnectionChange.listen((_) => notifyListeners());
+    _eventsSocket.onJobPhaseUpdated.listen(jobsState.handleIncomingJobPhaseUpdated);
+    _eventsSocket.onJobCancelled.listen(jobsState.handleIncomingJobCancelled);
+    _eventsSocket.onJobAutoReleased.listen(jobsState.handleIncomingJobAutoReleased);
+    _eventsSocket.onDisputeOpened.listen(jobsState.handleIncomingDisputeOpened);
+    _eventsSocket.onDisputeResolved.listen(jobsState.handleIncomingDisputeResolved);
+    _eventsSocket.onBidWithdrawn.listen(jobsState.handleIncomingBidWithdrawn);
+    _eventsSocket.onConnectionChange.listen((connected) {
+      if (connected && !_lastKnownSocketConnected && _hasConnectedSocketOnce) {
+        refreshJobsOnResume();
+      }
+      if (connected) {
+        _hasConnectedSocketOnce = true;
+      }
+      _lastKnownSocketConnected = connected;
+      notifyListeners();
+    });
+
+    try {
+      WidgetsBinding.instance.addObserver(this);
+    } catch (_) {
+      // En tests unitarios sin binding de widgets
+    }
+  }
+
+  Future<void> refreshJobsOnResume() async {
+    if (authState.useMockData || authState.authToken == null) return;
+    await jobsState.fetchJobs(
+      isClient: authState.currentRole == UserRole.client,
+      token: authState.authToken,
+      silent: true,
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      refreshJobsOnResume();
+    }
   }
 
   @override
   void dispose() {
+    try {
+      WidgetsBinding.instance.removeObserver(this);
+    } catch (_) {}
     authState.removeListener(notifyListeners);
     jobsState.removeListener(notifyListeners);
     walletState.removeListener(notifyListeners);
@@ -234,7 +277,22 @@ class AppState extends ChangeNotifier {
       authState.setSession(user, token);
   Future<void> updateUser(UserAccount user) => authState.updateUser(user);
   Future<void> logout() => authState.logout();
-  Future<bool> restoreSession() => authState.restoreSession();
+  String get preferredPaymentMethod => _preferredPaymentMethod;
+
+  Future<void> setPreferredPaymentMethod(String method) async {
+    if (method != 'YAPE_PLIN_DEMO' && method != 'TARJETA_DEMO') return;
+    _preferredPaymentMethod = method;
+    await _localCache.savePreferredPaymentMethod(method);
+    notifyListeners();
+  }
+
+  Future<bool> restoreSession() async {
+    final savedMethod = await _localCache.loadPreferredPaymentMethod();
+    if (savedMethod == 'YAPE_PLIN_DEMO' || savedMethod == 'TARJETA_DEMO') {
+      _preferredPaymentMethod = savedMethod!;
+    }
+    return authState.restoreSession();
+  }
   Future<void> refreshUserProfile() => authState.refreshUserProfile();
   void switchRole(UserRole role) => authState.switchRole(role);
   void toggleUserRole() => authState.toggleUserRole();
@@ -249,45 +307,6 @@ class AppState extends ChangeNotifier {
 
   Future<void> fetchWallet() =>
       walletState.fetchWallet(token: authState.authToken);
-
-  Future<bool> holdEscrowFunds({
-    required String jobId,
-    required double amount,
-  }) =>
-      walletState.holdEscrowFunds(
-        token: authState.authToken,
-        jobId: jobId,
-        amount: amount,
-        jobs: jobsState.rawJobs,
-      );
-
-  Future<bool> releaseEscrowFunds({
-    required String jobId,
-    required String workerUserId,
-    required double amount,
-  }) =>
-      walletState.releaseEscrowFunds(
-        token: authState.authToken,
-        jobId: jobId,
-        workerUserId: workerUserId,
-        amount: amount,
-        jobs: jobsState.rawJobs,
-        onNotification: chatState.addNotification,
-      );
-
-  Future<bool> refundEscrowFunds({
-    required String jobId,
-    bool isWorkerOnTheWay = false,
-    String? workerUserId,
-  }) =>
-      walletState.refundEscrowFunds(
-        token: authState.authToken,
-        jobId: jobId,
-        jobs: jobsState.rawJobs,
-        onNotification: chatState.addNotification,
-        isWorkerOnTheWay: isWorkerOnTheWay,
-        workerUserId: workerUserId,
-      );
 
   // --- Delegación JobsState ---
   List<JobRequest> get jobs => jobsState.jobs;
@@ -334,6 +353,16 @@ class AppState extends ChangeNotifier {
         silent: silent,
       );
 
+  Future<String> uploadVoiceNote({
+    required Uint8List audioBytes,
+    required String filename,
+  }) =>
+      jobsState.uploadVoiceNote(
+        audioBytes: audioBytes,
+        filename: filename,
+        token: authState.authToken,
+      );
+
   Future<AiDiagnosticResult> runAiDiagnosticFlow({
     required Uint8List imageBytes,
     required String filename,
@@ -344,6 +373,18 @@ class AppState extends ChangeNotifier {
         filename: filename,
         token: authState.authToken,
         prompt: prompt,
+      );
+
+  Future<DisputeDetailData?> openDispute({
+    required String jobId,
+    required String reason,
+    required String statement,
+  }) =>
+      jobsState.openDispute(
+        jobId: jobId,
+        reason: reason,
+        statement: statement,
+        token: authState.authToken,
       );
 
   Future<DisputeDetailData?> getDisputeForJob(String jobId) =>
@@ -505,7 +546,7 @@ class AppState extends ChangeNotifier {
         isWorkerDelay: isWorkerDelay,
       );
 
-  void submitBid({
+  Future<void> submitBid({
     required String jobId,
     required double amount,
     required int etaMinutes,
@@ -516,6 +557,7 @@ class AppState extends ChangeNotifier {
     bool includesMaterials = false,
     String estimatedArrival = '25 min',
     List<String> inclusionTags = const [],
+    String? voiceNoteUrl,
   }) =>
       jobsState.submitBid(
         jobId: jobId,
@@ -531,6 +573,17 @@ class AppState extends ChangeNotifier {
         includesMaterials: includesMaterials,
         estimatedArrival: estimatedArrival,
         inclusionTags: inclusionTags,
+        voiceNoteUrl: voiceNoteUrl,
+      );
+
+  Future<void> withdrawBid({
+    required String jobId,
+    required String bidId,
+  }) =>
+      jobsState.withdrawBid(
+        jobId: jobId,
+        bidId: bidId,
+        token: authState.authToken,
       );
 
   void counterBid({
@@ -554,9 +607,10 @@ class AppState extends ChangeNotifier {
   }) =>
       jobsState.rejectBid(jobId: jobId, bidId: bidId);
 
-  void acceptBid({
+  Future<JobRequest?> acceptBid({
     required String jobId,
     required String bidId,
+    String? paymentMethod,
   }) =>
       jobsState.acceptBid(
         jobId: jobId,
@@ -566,6 +620,17 @@ class AppState extends ChangeNotifier {
         token: authState.authToken,
         onChatMessage: chatState.addMessage,
         onNotification: chatState.addNotification,
+        paymentMethod: paymentMethod,
+      );
+
+  Future<bool> verifyJobPin({
+    required String jobId,
+    required String pin,
+  }) =>
+      jobsState.verifyJobPin(
+        jobId: jobId,
+        pin: pin,
+        token: authState.authToken,
       );
 
   void confirmArrival(String jobId) => jobsState.confirmArrival(

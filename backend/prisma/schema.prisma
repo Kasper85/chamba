@@ -41,6 +41,7 @@ enum BidStatus {
   ACEPTADA
   RECHAZADA
   CONTRAOFERTA
+  RETIRADA
 }
 
 enum DisputeStatus {
@@ -165,6 +166,8 @@ model JobRequest {
   urgency         String         @default("MEDIA")
   securityPin     String?        @map("security_pin")
   isPinVerified   Boolean        @default(false) @map("is_pin_verified")
+  pinAttempts     Int            @default(0) @map("pin_attempts")
+  pinLockedUntil  DateTime?      @map("pin_locked_until")
   beforePhotoUrl  String?        @map("before_photo_url")
   afterPhotoUrl   String?        @map("after_photo_url")
   acceptedAt      DateTime?      @map("accepted_at")

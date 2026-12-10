@@ -4,6 +4,7 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/chamba_button.dart';
 import '../../core/widgets/chamba_card.dart';
 import '../../core/widgets/chamba_badge.dart';
+import '../../data/models/bid.dart';
 import '../../data/models/job_request.dart';
 import '../state/app_state.dart';
 import 'chat_screen.dart';
@@ -58,7 +59,11 @@ class _WorkerMyJobsScreenState extends State<WorkerMyJobsScreen>
     }).toList();
 
     final negotiatingJobs = allWorkerJobs.where((j) {
-      final hasBid = j.bids.any((b) => b.workerId == workerId);
+      final hasBid = j.bids.any(
+        (b) =>
+            b.workerId == workerId &&
+            (b.status == BidStatus.pending || b.status == BidStatus.countered),
+      );
       return hasBid && (j.status == JobStatus.searching || j.status == JobStatus.negotiating);
     }).toList();
 
@@ -294,6 +299,47 @@ class _WorkerMyJobsScreenState extends State<WorkerMyJobsScreen>
                             );
                           },
                         ),
+                        if (job.status == JobStatus.searching || job.status == JobStatus.negotiating)
+                          Builder(
+                            builder: (ctx) {
+                              final workerId = widget.appState.currentWorkerProfile.id;
+                              final activeBids = job.bids.where(
+                                (b) =>
+                                    b.workerId == workerId &&
+                                    (b.status == BidStatus.pending ||
+                                        b.status == BidStatus.countered),
+                              );
+                              if (activeBids.isEmpty) return const SizedBox.shrink();
+                              final myBid = activeBids.first;
+                              return OutlinedButton(
+                                onPressed: () async {
+                                  final messenger = ScaffoldMessenger.of(ctx);
+                                  try {
+                                    await widget.appState.withdrawBid(
+                                      jobId: job.id,
+                                      bidId: myBid.id,
+                                    );
+                                    if (!mounted) return;
+                                    messenger.showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Oferta retirada. Puedes enviar una nueva oferta.'),
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                  } catch (e) {
+                                    if (!mounted) return;
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text(e.toString().replaceFirst('Exception: ', '')),
+                                        backgroundColor: AppColors.error,
+                                      ),
+                                    );
+                                  }
+                                },
+                                child: const Text('Retirar mi oferta'),
+                              );
+                            },
+                          ),
                       ],
                     ),
                   ],

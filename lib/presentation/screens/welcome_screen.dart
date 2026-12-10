@@ -1,16 +1,25 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/chamba_button.dart';
 import '../state/app_state.dart';
+import 'client_shell.dart';
+import 'post_job_screen.dart';
 import 'role_selection_screen.dart';
 import 'login_screen.dart';
 import 'register_screen.dart';
 
 class WelcomeScreen extends StatefulWidget {
   final AppState? appState;
+  final Future<LostDataResponse> Function()? retrieveLostDataFn;
 
-  const WelcomeScreen({super.key, this.appState});
+  const WelcomeScreen({
+    super.key,
+    this.appState,
+    this.retrieveLostDataFn,
+  });
 
   @override
   State<WelcomeScreen> createState() => _WelcomeScreenState();
@@ -29,9 +38,49 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   Future<void> _checkSavedSession() async {
     await _appState.restoreSession();
-    if (mounted) {
-      setState(() => _isCheckingSession = false);
+    final draft = await _appState.localCache.loadJobDraft();
+    LostDataResponse? lost;
+    try {
+      lost = await (widget.retrieveLostDataFn ??
+          () => ImagePicker().retrieveLostData())();
+    } catch (_) {
+      // Ignorar en plataformas sin soporte de retrieveLostData
     }
+
+    if (!mounted) return;
+    final hasCameraRecovery =
+        (draft != null && draft['pendingCameraRecovery'] == true) ||
+            (lost?.file != null);
+
+    if (hasCameraRecovery &&
+        (_appState.authState.isAuthenticated || _appState.authState.useMockData)) {
+      Uint8List? lostBytes;
+      String? lostName;
+      if (lost?.file != null) {
+        lostBytes = await lost!.file!.readAsBytes();
+        lostName = lost.file!.name;
+      }
+      if (!mounted) return;
+      final nav = Navigator.of(context);
+      nav.pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => ClientShell(appState: _appState),
+        ),
+      );
+      nav.push(
+        MaterialPageRoute(
+          builder: (_) => PostJobScreen(
+            appState: _appState,
+            isSosInitial: draft?['isSos'] == true,
+            initialLostImageBytes: lostBytes,
+            initialLostImageName: lostName,
+          ),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isCheckingSession = false);
   }
 
   @override

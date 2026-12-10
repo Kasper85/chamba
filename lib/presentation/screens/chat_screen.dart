@@ -23,7 +23,6 @@ class ChatScreen extends StatefulWidget {
 }
 
 class _ChatScreenState extends State<ChatScreen> {
-  final _messageController = TextEditingController();
   final _scrollController = ScrollController();
 
   @override
@@ -39,22 +38,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
-    _messageController.dispose();
     _scrollController.dispose();
     widget.appState.removeListener(_onStateChange);
     super.dispose();
-  }
-
-  void _sendTextMessage() {
-    final text = _messageController.text.trim();
-    if (text.isEmpty) return;
-
-    widget.appState.sendChatMessage(
-      jobId: widget.job.id,
-      text: text,
-    );
-    _messageController.clear();
-    _scrollToBottom();
   }
 
   void _showProposePriceModal() {
@@ -289,9 +275,9 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ),
 
-            // Bottom Input bar with Quick Counteroffer action
+            // Bottom Input bar — Chat en tiempo real Próximamente (L11)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: const BoxDecoration(
                 color: AppColors.card,
                 border: Border(
@@ -300,57 +286,12 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
               child: Row(
                 children: [
-                  // FEATURE 3: Enviar Contraoferta quick button
-                  InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: _showProposePriceModal,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: AppColors.secondary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: AppColors.secondary.withValues(alpha: 0.3)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text('💲', style: TextStyle(fontSize: 13)),
-                          const SizedBox(width: 4),
-                          Text(
-                            'Enviar Contraoferta',
-                            style: AppTypography.labelSm.copyWith(
-                              color: AppColors.secondary,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                  const Icon(Icons.chat_bubble_outline, size: 18, color: AppColors.muted),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: TextField(
-                      controller: _messageController,
-                      decoration: InputDecoration(
-                        hintText: 'Escribe un mensaje...',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
-                          borderSide: BorderSide.none,
-                        ),
-                        filled: true,
-                        fillColor: AppColors.canvas,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                      ),
-                      onSubmitted: (_) => _sendTextMessage(),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  CircleAvatar(
-                    backgroundColor: AppColors.primary,
-                    radius: 20,
-                    child: IconButton(
-                      icon: const Icon(Icons.send_rounded, color: Colors.white, size: 16),
-                      onPressed: _sendTextMessage,
+                    child: Text(
+                      'Chat en tiempo real — Próximamente. Usa las ofertas o detalles del trabajo.',
+                      style: AppTypography.labelSm.copyWith(color: AppColors.muted),
                     ),
                   ),
                 ],

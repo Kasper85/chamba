@@ -1,11 +1,13 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EventsGateway } from '../events/events.gateway.js';
 import { JobStateMachine, JobStatus } from '../common/job-state-machine.js';
@@ -134,6 +136,7 @@ export class JobsService {
             },
           },
           bids: {
+            where: { status: { not: 'RETIRADA' } },
             include: {
               worker: {
                 include: {
@@ -168,7 +171,7 @@ export class JobsService {
           ]
         : [{ status: { in: [JobStatus.BUSCANDO, JobStatus.NEGOCIANDO] } }];
 
-      return this.prisma.jobRequest.findMany({
+      const jobs = await this.prisma.jobRequest.findMany({
         where: query.status
           ? { status: query.status }
           : { OR: workerFilter },
@@ -198,10 +201,14 @@ export class JobsService {
         },
         orderBy: { createdAt: 'desc' },
       });
+      return jobs.map((j) => ({
+        ...j,
+        securityPin: j.clientId === userId ? j.securityPin : null,
+      }));
     }
 
     // Consulta general por defecto
-    return this.prisma.jobRequest.findMany({
+    const jobs = await this.prisma.jobRequest.findMany({
       where: query.status ? { status: query.status } : {},
       include: {
         client: {
@@ -215,6 +222,10 @@ export class JobsService {
       },
       orderBy: { createdAt: 'desc' },
     });
+    return jobs.map((j) => ({
+      ...j,
+      securityPin: j.clientId === userId ? j.securityPin : null,
+    }));
   }
 
   /**
@@ -250,6 +261,7 @@ export class JobsService {
           },
         },
         bids: {
+          where: { status: { not: 'RETIRADA' } },
           include: {
             worker: {
               include: {
@@ -349,26 +361,47 @@ export class JobsService {
       throw new BadRequestException('El monto mínimo para una oferta en CHAMBA es de S/ 20.00 (ALCANCE.md §3).');
     }
 
-    const newBid = await this.prisma.bid.create({
-      data: {
-        jobRequestId: jobId,
-        workerId: workerProfile.id,
-        amount: dto.amount,
-        message: dto.message,
-        estimatedEtaMinutes: dto.estimatedEtaMinutes ?? 20,
-        voiceNoteUrl: dto.voiceNoteUrl,
-        status: 'PENDIENTE',
-      },
-    });
+    const newBid = await this.prisma.$transaction(
+      async (tx) => {
+        const existingActiveBid = await tx.bid.findFirst({
+          where: {
+            jobRequestId: jobId,
+            workerId: workerProfile.id,
+            status: { in: ['PENDIENTE', 'CONTRAOFERTA'] },
+          },
+        });
 
-    // Si el estado era BUSCANDO, pasa a NEGOCIANDO
-    if (job.status === JobStatus.BUSCANDO) {
-      JobStateMachine.assertCanTransition(job.status as unknown as JobStatus, JobStatus.NEGOCIANDO);
-      await this.prisma.jobRequest.update({
-        where: { id: jobId },
-        data: { status: JobStatus.NEGOCIANDO },
-      });
-    }
+        if (existingActiveBid) {
+          throw new ConflictException(
+            'Ya tienes una oferta activa en esta chamba. Retírala antes de enviar otra.',
+          );
+        }
+
+        const created = await tx.bid.create({
+          data: {
+            jobRequestId: jobId,
+            workerId: workerProfile.id,
+            amount: dto.amount,
+            message: dto.message,
+            estimatedEtaMinutes: dto.estimatedEtaMinutes ?? 20,
+            voiceNoteUrl: dto.voiceNoteUrl,
+            status: 'PENDIENTE',
+          },
+        });
+
+        // Si el estado era BUSCANDO, pasa a NEGOCIANDO
+        if (job.status === JobStatus.BUSCANDO) {
+          JobStateMachine.assertCanTransition(job.status as unknown as JobStatus, JobStatus.NEGOCIANDO);
+          await tx.jobRequest.update({
+            where: { id: jobId },
+            data: { status: JobStatus.NEGOCIANDO },
+          });
+        }
+
+        return created;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
 
     // Emitir por Socket.IO a la sala del trabajo
     if (this.eventsGateway?.server) {
@@ -380,9 +413,12 @@ export class JobsService {
         workerName: workerProfile.user?.fullName || 'Técnico Especialista',
         workerRating: workerProfile.rating,
         workerCompletedJobs: workerProfile.completedJobs,
+        isWorkerVerified: workerProfile.user?.status === 'ACTIVE',
         amount: Number(newBid.amount),
         message: newBid.message,
         estimatedArrival: `${newBid.estimatedEtaMinutes || 20} min`,
+        hasVoiceNote: Boolean(newBid.voiceNoteUrl),
+        voiceNoteUrl: newBid.voiceNoteUrl,
         createdAt: newBid.createdAt instanceof Date ? newBid.createdAt.toISOString() : (newBid.createdAt || new Date().toISOString()),
         status: newBid.status,
       });
@@ -390,6 +426,54 @@ export class JobsService {
 
     this.logger.log(`💼 Oferta de S/. ${dto.amount} creada en job ${jobId} por trabajador ${workerProfile.id}`);
     return newBid;
+  }
+
+  /**
+   * Retira una oferta activa (PENDIENTE o CONTRAOFERTA) de un técnico (L6).
+   */
+  async withdrawBid(userId: string, jobId: string, bidId: string) {
+    const workerProfile = await this.prisma.workerProfile.findUnique({
+      where: { userId },
+    });
+
+    if (!workerProfile) {
+      throw new NotFoundException('Perfil de trabajador no encontrado para este usuario');
+    }
+
+    const bid = await this.prisma.bid.findUnique({
+      where: { id: bidId },
+    });
+
+    if (!bid || bid.jobRequestId !== jobId) {
+      throw new NotFoundException(`Oferta ${bidId} no encontrada en la chamba ${jobId}`);
+    }
+
+    if (bid.workerId !== workerProfile.id) {
+      throw new ForbiddenException('Solo el técnico que envió la oferta puede retirarla');
+    }
+
+    if (bid.status !== 'PENDIENTE' && bid.status !== 'CONTRAOFERTA') {
+      throw new BadRequestException(
+        `Solo se puede retirar una oferta activa (estado actual: "${bid.status}")`,
+      );
+    }
+
+    const updated = await this.prisma.bid.update({
+      where: { id: bidId },
+      data: { status: 'RETIRADA' },
+    });
+
+    if (this.eventsGateway?.server) {
+      this.eventsGateway.server.to(`job:${jobId}`).emit('bidWithdrawn', {
+        jobRequestId: jobId,
+        bidId,
+        workerId: workerProfile.id,
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    this.logger.log(`↩️ Oferta ${bidId} retirada en chamba ${jobId} por trabajador ${workerProfile.id}`);
+    return updated;
   }
 
   /**
@@ -440,80 +524,298 @@ export class JobsService {
   }
 
   /**
-   * El cliente acepta una oferta. La chamba pasa a ACEPTADA.
-   * Se asigna el plazo límite de 15 minutos para depósito de garantía.
+   * El cliente acepta una oferta y retiene los fondos en garantía en una sola transacción (L1).
+   * - Si el saldo alcanza, retiene directamente (precio + S/ 2).
+   * - Si no alcanza y no se envía paymentMethod, lanza SALDO_INSUFICIENTE con totalRequired, available y missing.
+   * - Si no alcanza y se envía paymentMethod (YAPE_PLIN_DEMO | TARJETA_DEMO), recarga exactamente lo faltante y retiene.
+   * - Idempotente ante doble toque: si ya está ACEPTADA para el mismo bid/trabajador y con HOLD_ESCROW, no duplica asientos.
    */
-  async acceptBid(userId: string, jobId: string, bidId: string) {
+  async acceptBid(
+    userId: string,
+    jobId: string,
+    bidId: string,
+    paymentMethod?: 'YAPE_PLIN_DEMO' | 'TARJETA_DEMO',
+  ) {
+    const { updatedJob, agreedPrice, alreadyAccepted } = await this.prisma.$transaction(
+      async (tx) => {
+        const job = await tx.jobRequest.findUnique({
+          where: { id: jobId },
+          include: {
+            bids: true,
+            worker: true,
+            client: true,
+          },
+        });
+
+        if (!job) {
+          throw new NotFoundException(`Solicitud ${jobId} no encontrada`);
+        }
+
+        if (job.clientId !== userId) {
+          throw new ForbiddenException('Solo el cliente que creó la solicitud puede aceptar una oferta');
+        }
+
+        const bid = await tx.bid.findUnique({
+          where: { id: bidId },
+        });
+
+        if (!bid || bid.jobRequestId !== jobId) {
+          throw new NotFoundException(`Oferta ${bidId} no encontrada en la solicitud ${jobId}`);
+        }
+
+        // Idempotencia ante doble toque
+        if (
+          job.status === JobStatus.ACEPTADA &&
+          job.workerId === bid.workerId &&
+          bid.status === 'ACEPTADA'
+        ) {
+          const existingHold = await tx.ledgerEntry.findFirst({
+            where: { jobRequestId: jobId, type: 'HOLD_ESCROW' },
+          });
+          if (existingHold) {
+            return {
+              updatedJob: job,
+              agreedPrice: Number(job.agreedPrice ?? job.budget),
+              alreadyAccepted: true,
+            };
+          }
+        }
+
+        JobStateMachine.assertCanTransition(job.status as unknown as JobStatus, JobStatus.ACEPTADA);
+
+        if (bid.status !== 'PENDIENTE' && bid.status !== 'CONTRAOFERTA') {
+          throw new BadRequestException(
+            `Solo se pueden aceptar ofertas en estado PENDIENTE o CONTRAOFERTA (estado actual: "${bid.status}").`,
+          );
+        }
+
+        const price = Number(bid.counterAmount ?? bid.amount);
+        const serviceFee = 2.0;
+        const totalRequired = Number((price + serviceFee).toFixed(2));
+
+        // Obtener o crear billetera del cliente y bloquearla
+        let wallet = await tx.wallet.findUnique({ where: { userId } });
+        if (!wallet) {
+          wallet = await tx.wallet.create({ data: { userId } });
+        }
+        await tx.$queryRaw`SELECT id FROM "wallets" WHERE id = ${wallet.id} FOR UPDATE`;
+
+        const existingHold = await tx.ledgerEntry.findFirst({
+          where: {
+            walletId: wallet.id,
+            jobRequestId: jobId,
+            type: 'HOLD_ESCROW',
+          },
+        });
+
+        if (existingHold) {
+          const refundedEntry = await tx.ledgerEntry.findFirst({
+            where: {
+              jobRequestId: jobId,
+              type: 'REFUND_ESCROW',
+            },
+          });
+          if (refundedEntry) {
+            throw new ConflictException(
+              'La garantía de esta chamba ya fue reembolsada; no se puede reutilizar.',
+            );
+          }
+          const heldAmount = Math.abs(Number(existingHold.amount));
+          if (Math.abs(heldAmount - totalRequired) > 0.01) {
+            throw new BadRequestException(
+              `La retención existente (S/ ${heldAmount.toFixed(2)}) no coincide con el total requerido (S/ ${totalRequired.toFixed(2)}).`,
+            );
+          }
+        } else {
+          const balanceResult = await tx.$queryRaw<{ balance: number }[]>`
+            SELECT COALESCE(SUM(amount), 0)::float AS balance
+            FROM "ledger_entries"
+            WHERE wallet_id = ${wallet.id}
+          `;
+          const available = Number((balanceResult[0]?.balance ?? 0).toFixed(2));
+          const missing = Number(Math.max(0, totalRequired - available).toFixed(2));
+
+          if (missing > 0) {
+            if (!paymentMethod) {
+              throw new BadRequestException({
+                code: 'SALDO_INSUFICIENTE',
+                message: `Saldo insuficiente. Necesitas S/ ${totalRequired.toFixed(2)}, tienes S/ ${available.toFixed(2)} y te faltan S/ ${missing.toFixed(2)}.`,
+                totalRequired,
+                available,
+                missing,
+              });
+            }
+
+            const methodLabel = paymentMethod === 'YAPE_PLIN_DEMO' ? 'Yape/Plin (DEMO)' : 'Tarjeta (DEMO)';
+            await tx.ledgerEntry.create({
+              data: {
+                walletId: wallet.id,
+                amount: missing,
+                type: 'DEPOSIT',
+                jobRequestId: jobId,
+                description: `Recarga exacta vía ${methodLabel} para chamba #${jobId}`,
+              },
+            });
+          }
+
+          await tx.ledgerEntry.create({
+            data: {
+              walletId: wallet.id,
+              amount: -totalRequired,
+              type: 'HOLD_ESCROW',
+              jobRequestId: jobId,
+              description: `Garantía retenida (S/ ${price.toFixed(2)} + S/ 2.00 tarifa) para chamba #${jobId}`,
+            },
+          });
+        }
+
+        // Actualizar oferta aceptada y rechazar el resto
+        await tx.bid.update({
+          where: { id: bidId },
+          data: { status: 'ACEPTADA' },
+        });
+
+        await tx.bid.updateMany({
+          where: {
+            jobRequestId: jobId,
+            id: { not: bidId },
+            status: { in: ['PENDIENTE', 'CONTRAOFERTA'] },
+          },
+          data: { status: 'RECHAZADA' },
+        });
+
+        const savedJob = await tx.jobRequest.update({
+          where: { id: jobId },
+          data: {
+            status: JobStatus.ACEPTADA,
+            workerId: bid.workerId,
+            agreedPrice: price,
+            budget: price,
+            acceptedAt: new Date(),
+            depositDeadline: null,
+          },
+          include: {
+            bids: true,
+            worker: true,
+            client: true,
+          },
+        });
+
+        return { updatedJob: savedJob, agreedPrice: price, alreadyAccepted: false };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+
+    if (!alreadyAccepted && this.eventsGateway?.server) {
+      const room = `job:${jobId}`;
+      this.eventsGateway.server.to(room).emit('bidAccepted', {
+        jobRequestId: jobId,
+        bidId,
+        agreedAmount: agreedPrice,
+        acceptedBy: userId,
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    this.logger.log(`✅ Oferta ${bidId} aceptada con Escrow retenido para job ${jobId}.`);
+    return updatedJob;
+  }
+
+  /**
+   * Valida el PIN presencial de 4 dígitos para el técnico asignado (L2).
+   * - Solo el chambeador asignado puede validar.
+   * - 5 intentos fallidos consecutivos bloquean por 5 minutos (persistido en BD).
+   */
+  async verifyPin(userId: string, jobId: string, pin: string) {
     const job = await this.prisma.jobRequest.findUnique({
       where: { id: jobId },
+      include: { worker: true },
     });
 
     if (!job) {
       throw new NotFoundException(`Solicitud ${jobId} no encontrada`);
     }
 
-    if (job.clientId !== userId) {
-      throw new ForbiddenException('Solo el cliente que creó la solicitud puede aceptar una oferta');
+    let isAssignedWorker = job.worker?.userId === userId || job.workerId === userId;
+    if (!isAssignedWorker) {
+      const profile = await this.prisma.workerProfile.findUnique({ where: { userId } });
+      if (profile && profile.id === job.workerId) {
+        isAssignedWorker = true;
+      }
     }
 
-    JobStateMachine.assertCanTransition(job.status as unknown as JobStatus, JobStatus.ACEPTADA);
-
-    const bid = await this.prisma.bid.findUnique({
-      where: { id: bidId },
-    });
-
-    if (!bid || bid.jobRequestId !== jobId) {
-      throw new NotFoundException(`Oferta ${bidId} no encontrada en la solicitud ${jobId}`);
+    if (!isAssignedWorker) {
+      throw new ForbiddenException('Solo el chambeador asignado puede validar el PIN de esta chamba');
     }
 
-    const depositDeadline = new Date(Date.now() + 15 * 60 * 1000); // 15 minutos
+    await this.assertAndRecordPinAttempt(job, pin);
 
-    // Actualizar oferta aceptada
-    await this.prisma.bid.update({
-      where: { id: bidId },
-      data: { status: 'ACEPTADA' },
-    });
-
-    // Rechazar otras ofertas de esta solicitud
-    await this.prisma.bid.updateMany({
-      where: {
-        jobRequestId: jobId,
-        id: { not: bidId },
-      },
-      data: { status: 'RECHAZADA' },
-    });
-
-    // Actualizar solicitud de trabajo a ACEPTADA
-    const updatedJob = await this.prisma.jobRequest.update({
+    await this.prisma.jobRequest.update({
       where: { id: jobId },
       data: {
-        status: JobStatus.ACEPTADA,
-        workerId: bid.workerId,
-        agreedPrice: bid.amount,
-        acceptedAt: new Date(),
-        depositDeadline,
-      },
-      include: {
-        bids: true,
-        worker: true,
-        client: true,
+        isPinVerified: true,
+        pinAttempts: 0,
+        pinLockedUntil: null,
       },
     });
 
-    if (this.eventsGateway?.server) {
-      const room = `job:${jobId}`;
-      this.eventsGateway.server.to(room).emit('bidAccepted', {
-        jobRequestId: jobId,
-        bidId: bid.id,
-        agreedAmount: Number(bid.amount),
-        acceptedBy: userId,
-        depositDeadline: depositDeadline.toISOString(),
-        timestamp: new Date().toISOString(),
+    return {
+      verified: true,
+      isPinVerified: true,
+    };
+  }
+
+  private async assertAndRecordPinAttempt(
+    job: {
+      id: string;
+      securityPin: string | null;
+      pinAttempts?: number | null;
+      pinLockedUntil?: Date | null;
+    },
+    pin?: string,
+  ) {
+    const now = new Date();
+    if (job.pinLockedUntil && new Date(job.pinLockedUntil) > now) {
+      const remainingSeconds = Math.ceil((new Date(job.pinLockedUntil).getTime() - now.getTime()) / 1000);
+      throw new BadRequestException({
+        code: 'PIN_BLOQUEADO',
+        message: `Demasiados intentos fallidos. Espera ${Math.ceil(remainingSeconds / 60)} minuto(s) para volver a intentar.`,
+        lockedUntil: new Date(job.pinLockedUntil).toISOString(),
+        remainingSeconds,
       });
     }
 
-    this.logger.log(`✅ Oferta ${bidId} aceptada para job ${jobId}. Chamba pasa a ACEPTADA.`);
-    return updatedJob;
+    if (!pin || !job.securityPin || pin.trim() !== job.securityPin) {
+      const updated = await this.prisma.jobRequest.update({
+        where: { id: job.id },
+        data: {
+          pinAttempts: { increment: 1 },
+        },
+        select: { pinAttempts: true },
+      });
+      const nextAttempts = updated?.pinAttempts ?? ((job.pinAttempts ?? 0) + 1);
+      if (nextAttempts >= 5) {
+        const lockedUntil = new Date(now.getTime() + 5 * 60 * 1000);
+        await this.prisma.jobRequest.update({
+          where: { id: job.id },
+          data: {
+            pinLockedUntil: lockedUntil,
+          },
+        });
+        throw new BadRequestException({
+          code: 'PIN_BLOQUEADO',
+          message: 'Superaste los 5 intentos fallidos. Espera 5 minutos antes de volver a intentar.',
+          attempts: nextAttempts,
+          lockedUntil: lockedUntil.toISOString(),
+        });
+      }
+
+      throw new BadRequestException({
+        code: 'PIN_INCORRECTO',
+        message: `PIN de seguridad incorrecto. Te quedan ${5 - nextAttempts} intento(s).`,
+        remainingAttempts: 5 - nextAttempts,
+      });
+    }
   }
 
   /**
@@ -529,6 +831,23 @@ export class JobsService {
 
     if (!job) {
       throw new NotFoundException(`Solicitud ${jobId} no encontrada`);
+    }
+
+    // L4: PUT /jobs/:id/phase ya no permite pasar directamente a EN_DISPUTA
+    if (dto.phase === JobStatus.EN_DISPUTA) {
+      throw new BadRequestException(
+        'Para reportar un problema y congelar fondos debes usar POST /api/v1/disputes/jobs/:jobId/open',
+      );
+    }
+
+    // L3: Idempotencia si el cliente confirma dos veces una chamba ya COMPLETADA y liberada
+    if (dto.phase === JobStatus.COMPLETADA && job.status === JobStatus.COMPLETADA) {
+      const alreadyReleased = await this.prisma.ledgerEntry.findFirst({
+        where: { jobRequestId: jobId, type: 'RELEASE_ESCROW' },
+      });
+      if (alreadyReleased) {
+        return job;
+      }
     }
 
     // Validar transición según la máquina de estados
@@ -569,6 +888,31 @@ export class JobsService {
       if (!isWorker) {
         throw new ForbiddenException('Solo el chambeador asignado puede avanzar esta fase');
       }
+      // L1 + L7b: Rechazar EN_CAMINO y fases siguientes si no existe retención vigente igual a precio + S/ 2
+      const holdEntry = await this.prisma.ledgerEntry.findFirst({
+        where: {
+          jobRequestId: jobId,
+          type: 'HOLD_ESCROW',
+        },
+      });
+      const refundEntry = await this.prisma.ledgerEntry.findFirst({
+        where: {
+          jobRequestId: jobId,
+          type: 'REFUND_ESCROW',
+        },
+      });
+      if (!holdEntry || refundEntry) {
+        throw new BadRequestException(
+          'No existe retención de garantía (Escrow) vigente para esta chamba. El cliente debe pagar al aceptar la oferta.',
+        );
+      }
+      const expectedHold = Number((Number(job.agreedPrice ?? job.budget) + 2.0).toFixed(2));
+      const heldAmount = Math.abs(Number(holdEntry.amount));
+      if (Math.abs(heldAmount - expectedHold) > 0.01) {
+        throw new BadRequestException(
+          `La retención en garantía (S/ ${heldAmount.toFixed(2)}) no coincide con el monto requerido (S/ ${expectedHold.toFixed(2)}).`,
+        );
+      }
     }
 
     // 2. Fases del cliente: COMPLETADA
@@ -587,13 +931,13 @@ export class JobsService {
     };
 
     if (dto.phase === JobStatus.EN_EJECUCION) {
-      if (!dto.pin || dto.pin.trim() !== job.securityPin) {
-        throw new BadRequestException('PIN de seguridad incorrecto. Solicita el código de 4 dígitos al cliente.');
-      }
+      await this.assertAndRecordPinAttempt(job, dto.pin);
       if (!dto.photoBefore || dto.photoBefore.trim() === '') {
         throw new BadRequestException('La foto del antes es obligatoria para iniciar la ejecución del trabajo.');
       }
       updateData.isPinVerified = true;
+      updateData.pinAttempts = 0;
+      updateData.pinLockedUntil = null;
       updateData.beforePhotoUrl = dto.photoBefore;
     }
 
@@ -609,15 +953,53 @@ export class JobsService {
       updateData.confirmedAt = new Date();
     }
 
-    const updatedJob = await this.prisma.jobRequest.update({
-      where: { id: jobId },
-      data: updateData,
-      include: {
-        bids: true,
-        worker: true,
-        client: true,
-      },
-    });
+    let updatedJob: any;
+    if (dto.phase === JobStatus.COMPLETADA) {
+      const workerUserId = job.worker?.userId;
+      if (!workerUserId) {
+        throw new BadRequestException('No se encontró el técnico asignado para liberar el pago.');
+      }
+
+      updatedJob = await this.prisma.$transaction(
+        async (tx) => {
+          if (this.financeService) {
+            const alreadyReleased = await tx.ledgerEntry.findFirst({
+              where: { jobRequestId: jobId, type: 'RELEASE_ESCROW' },
+            });
+            if (!alreadyReleased) {
+              await this.financeService.releaseEscrow(
+                job.clientId,
+                workerUserId,
+                jobId,
+                Number(job.agreedPrice ?? job.budget),
+                tx,
+              );
+            }
+          }
+
+          return tx.jobRequest.update({
+            where: { id: jobId },
+            data: updateData,
+            include: {
+              bids: true,
+              worker: true,
+              client: true,
+            },
+          });
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } else {
+      updatedJob = await this.prisma.jobRequest.update({
+        where: { id: jobId },
+        data: updateData,
+        include: {
+          bids: true,
+          worker: true,
+          client: true,
+        },
+      });
+    }
 
     if (this.eventsGateway?.server) {
       const room = `job:${jobId}`;

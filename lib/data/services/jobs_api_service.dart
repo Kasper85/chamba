@@ -115,6 +115,23 @@ class JobsApiService {
     return Bid.fromJson(data);
   }
 
+  /// El técnico retira su oferta activa en una chamba (L6).
+  Future<Bid> withdrawBid({
+    required String jobId,
+    required String bidId,
+    String? token,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/jobs/$jobId/bids/$bidId/withdraw',
+      token: token,
+    );
+
+    final data = response.data is Map<String, dynamic>
+        ? response.data as Map<String, dynamic>
+        : <String, dynamic>{};
+    return Bid.fromJson(data);
+  }
+
   /// Contraofertar sobre una propuesta.
   Future<Bid> counterBid({
     required String jobId,
@@ -138,22 +155,55 @@ class JobsApiService {
     return Bid.fromJson(data);
   }
 
-  /// El cliente acepta una oferta. La chamba pasa a ACEPTADA.
+  /// El cliente acepta una oferta y retiene fondos en garantía en una sola operación (L1).
   Future<JobRequest> acceptBid({
     required String jobId,
     required String bidId,
+    String? paymentMethod,
     String? token,
   }) async {
+    final body = <String, dynamic>{
+      'paymentMethod': ?paymentMethod,
+    };
     final response = await apiClient.post(
       '/api/v1/jobs/$jobId/bids/$bidId/accept',
-      body: {},
+      body: body,
       token: token,
     );
+
+    if (!response.isSuccess || response.data == null) {
+      final errorMsg = response.data is Map
+          ? (response.data['message']?.toString() ?? 'Error al aceptar la oferta')
+          : 'Error al aceptar la oferta';
+      throw ApiException(errorMsg, response.statusCode, response.data);
+    }
 
     final data = response.data is Map<String, dynamic>
         ? response.data as Map<String, dynamic>
         : <String, dynamic>{};
     return JobRequest.fromJson(data);
+  }
+
+  /// Valida el PIN presencial de 4 dígitos en el servidor (L2).
+  Future<bool> verifyPin({
+    required String jobId,
+    required String pin,
+    String? token,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/jobs/$jobId/verify-pin',
+      body: {'pin': pin},
+      token: token,
+    );
+
+    if (!response.isSuccess) {
+      final errorMsg = response.data is Map
+          ? (response.data['message']?.toString() ?? 'PIN incorrecto')
+          : 'PIN incorrecto';
+      throw ApiException(errorMsg, response.statusCode, response.data);
+    }
+
+    return true;
   }
 
   /// Actualiza la fase de una chamba (PUT /api/v1/jobs/:id/phase) con validaciones de rol y máquina de estados.

@@ -1,6 +1,11 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/chamba_button.dart';
@@ -36,6 +41,11 @@ class _SendBidScreenState extends State<SendBidScreen> with SingleTickerProvider
   bool _hasConfirmedPriceDeviation = false;
 
   // Voice Note State
+  AudioRecorder? _recorder;
+  AudioPlayer? _audioPlayer;
+  StreamSubscription<void>? _playerCompleteSub;
+  Uint8List? _recordedAudioBytes;
+  String? _recordedAudioPath;
   bool _isRecording = false;
   bool _hasVoiceNote = false;
   int _voiceSeconds = 0;
@@ -80,16 +90,44 @@ class _SendBidScreenState extends State<SendBidScreen> with SingleTickerProvider
     widget.appState.leaveJobRoom(widget.job.id);
     _recordTimer?.cancel();
     _playbackTimer?.cancel();
+    _playerCompleteSub?.cancel();
+    _recorder?.dispose();
+    _audioPlayer?.dispose();
     _waveAnimController.dispose();
     _messageController.dispose();
     super.dispose();
   }
 
-  void _startRecording() {
+  Future<void> _startRecording() async {
+    _recorder ??= AudioRecorder();
+    final hasPerm = await _recorder!.hasPermission();
+    if (!hasPerm) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Se requiere permiso de micrófono para grabar una nota de voz.'),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    final dir = await getTemporaryDirectory();
+    final filePath =
+        '${dir.path}/chamba_voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+    await _recorder!.start(
+      const RecordConfig(encoder: AudioEncoder.aacLc),
+      path: filePath,
+    );
+
+    if (!mounted) return;
     setState(() {
       _isRecording = true;
       _voiceSeconds = 0;
       _hasVoiceNote = false;
+      _recordedAudioBytes = null;
+      _recordedAudioPath = filePath;
     });
 
     _recordTimer?.cancel();
@@ -102,36 +140,73 @@ class _SendBidScreenState extends State<SendBidScreen> with SingleTickerProvider
     });
   }
 
-  void _stopRecording() {
+  Future<void> _stopRecording() async {
     _recordTimer?.cancel();
+    String? stoppedPath;
+    try {
+      stoppedPath = await _recorder?.stop();
+    } catch (_) {}
+
+    final path = stoppedPath ?? _recordedAudioPath;
+    Uint8List? bytes;
+    if (path != null) {
+      final file = File(path);
+      if (await file.exists()) {
+        bytes = await file.readAsBytes();
+      }
+    }
+
+    if (!mounted) return;
     setState(() {
       _isRecording = false;
-      _hasVoiceNote = true;
-      if (_voiceSeconds == 0) _voiceSeconds = 8; // fallback realistic duration
+      if (bytes != null && bytes.isNotEmpty) {
+        _recordedAudioBytes = bytes;
+        _recordedAudioPath = path;
+        _hasVoiceNote = true;
+        if (_voiceSeconds == 0) _voiceSeconds = 1;
+      } else {
+        _recordedAudioBytes = null;
+        _hasVoiceNote = false;
+      }
     });
   }
 
-  void _togglePlayback() {
+  Future<void> _togglePlayback() async {
     if (_isPlayingVoice) {
       _playbackTimer?.cancel();
+      await _audioPlayer?.stop();
+      if (!mounted) return;
       setState(() {
         _isPlayingVoice = false;
         _playbackProgress = 0;
       });
     } else {
+      if (_recordedAudioPath == null) return;
+      _audioPlayer ??= AudioPlayer();
+      _playerCompleteSub?.cancel();
+      _playerCompleteSub = _audioPlayer!.onPlayerComplete.listen((_) {
+        _playbackTimer?.cancel();
+        if (mounted) {
+          setState(() {
+            _isPlayingVoice = false;
+            _playbackProgress = 0;
+          });
+        }
+      });
+
+      await _audioPlayer!.play(DeviceFileSource(_recordedAudioPath!));
+      if (!mounted) return;
       setState(() {
         _isPlayingVoice = true;
         _playbackProgress = 0;
       });
       _playbackTimer?.cancel();
       _playbackTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-        if (_playbackProgress >= _voiceSeconds) {
+        if (!mounted) {
           timer.cancel();
-          setState(() {
-            _isPlayingVoice = false;
-            _playbackProgress = 0;
-          });
-        } else {
+          return;
+        }
+        if (_playbackProgress < _voiceSeconds) {
           setState(() => _playbackProgress++);
         }
       });
@@ -140,11 +215,14 @@ class _SendBidScreenState extends State<SendBidScreen> with SingleTickerProvider
 
   void _deleteVoiceNote() {
     _playbackTimer?.cancel();
+    _audioPlayer?.stop();
     setState(() {
       _hasVoiceNote = false;
       _isPlayingVoice = false;
       _voiceSeconds = 0;
       _playbackProgress = 0;
+      _recordedAudioBytes = null;
+      _recordedAudioPath = null;
     });
   }
 
@@ -201,24 +279,77 @@ class _SendBidScreenState extends State<SendBidScreen> with SingleTickerProvider
     }
 
     setState(() => _isSubmitting = true);
-    await Future.delayed(const Duration(milliseconds: 500));
 
-    final transcript = _hasVoiceNote
-        ? 'Hola vecino, tengo las herramientas en mi moto y puedo resolver ${_selectedInclusions.contains("Incluye materiales") ? "incluyendo materiales" : "la mano de obra"} de inmediato.'
-        : null;
+    String? uploadedVoiceUrl;
+    bool sendWithVoice = false;
 
-    widget.appState.submitBid(
-      jobId: widget.job.id,
-      amount: _proposedAmount,
-      etaMinutes: _selectedEtaMinutes,
-      message: _messageController.text.trim(),
-      hasVoiceNote: _hasVoiceNote,
-      voiceDurationSeconds: _voiceSeconds,
-      voiceTranscriptPreview: transcript,
-      includesMaterials: _selectedInclusions.contains('Incluye materiales'),
-      estimatedArrival: '$_selectedEtaMinutes min',
-      inclusionTags: _selectedInclusions.toList(),
-    );
+    if (_hasVoiceNote && _recordedAudioBytes != null) {
+      if (!widget.appState.authState.useMockData) {
+        try {
+          uploadedVoiceUrl = await widget.appState.uploadVoiceNote(
+            audioBytes: _recordedAudioBytes!,
+            filename: 'nota_${DateTime.now().millisecondsSinceEpoch}.m4a',
+          );
+          sendWithVoice = true;
+        } catch (e) {
+          if (!mounted) return;
+          final sendWithoutAudio = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('No se pudo subir el audio'),
+              content: Text(
+                '${e.toString().replaceFirst('ApiException: ', '').replaceFirst('Exception: ', '')}\n\n¿Quieres enviar tu oferta sin nota de voz?',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(false),
+                  child: const Text('Cancelar'),
+                ),
+                ElevatedButton(
+                  onPressed: () => Navigator.of(ctx).pop(true),
+                  child: const Text('Enviar sin audio'),
+                ),
+              ],
+            ),
+          );
+          if (sendWithoutAudio != true) {
+            if (mounted) setState(() => _isSubmitting = false);
+            return;
+          }
+          sendWithVoice = false;
+          uploadedVoiceUrl = null;
+        }
+      } else {
+        sendWithVoice = true;
+      }
+    }
+
+    try {
+      await widget.appState.submitBid(
+        jobId: widget.job.id,
+        amount: _proposedAmount,
+        etaMinutes: _selectedEtaMinutes,
+        message: _messageController.text.trim(),
+        hasVoiceNote: sendWithVoice,
+        voiceDurationSeconds: sendWithVoice ? _voiceSeconds : 0,
+        voiceTranscriptPreview: null,
+        includesMaterials: _selectedInclusions.contains('Incluye materiales'),
+        estimatedArrival: '$_selectedEtaMinutes min',
+        inclusionTags: _selectedInclusions.toList(),
+        voiceNoteUrl: uploadedVoiceUrl,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
 
     if (!mounted) return;
     setState(() => _isSubmitting = false);
@@ -226,7 +357,7 @@ class _SendBidScreenState extends State<SendBidScreen> with SingleTickerProvider
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          '¡Oferta de S/. ${_proposedAmount.toStringAsFixed(0)} ${_hasVoiceNote ? "con Nota de Voz " : ""}enviada a ${widget.job.clientName}!',
+          '¡Oferta de S/. ${_proposedAmount.toStringAsFixed(0)} ${sendWithVoice ? "con Nota de Voz " : ""}enviada a ${widget.job.clientName}!',
         ),
         backgroundColor: AppColors.secondary,
         behavior: SnackBarBehavior.floating,
