@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EventsGateway } from '../events/events.gateway.js';
 import { JobStateMachine, JobStatus } from '../common/job-state-machine.js';
@@ -440,79 +441,175 @@ export class JobsService {
   }
 
   /**
-   * El cliente acepta una oferta. La chamba pasa a ACEPTADA.
-   * Se asigna el plazo límite de 15 minutos para depósito de garantía.
+   * El cliente acepta una oferta y retiene los fondos en garantía en una sola transacción (L1).
+   * - Si el saldo alcanza, retiene directamente (precio + S/ 2).
+   * - Si no alcanza y no se envía paymentMethod, lanza SALDO_INSUFICIENTE con totalRequired, available y missing.
+   * - Si no alcanza y se envía paymentMethod (YAPE_PLIN_DEMO | TARJETA_DEMO), recarga exactamente lo faltante y retiene.
+   * - Idempotente ante doble toque: si ya está ACEPTADA para el mismo bid/trabajador y con HOLD_ESCROW, no duplica asientos.
    */
-  async acceptBid(userId: string, jobId: string, bidId: string) {
-    const job = await this.prisma.jobRequest.findUnique({
-      where: { id: jobId },
-    });
+  async acceptBid(
+    userId: string,
+    jobId: string,
+    bidId: string,
+    paymentMethod?: 'YAPE_PLIN_DEMO' | 'TARJETA_DEMO',
+  ) {
+    const { updatedJob, agreedPrice, alreadyAccepted } = await this.prisma.$transaction(
+      async (tx) => {
+        const job = await tx.jobRequest.findUnique({
+          where: { id: jobId },
+          include: {
+            bids: true,
+            worker: true,
+            client: true,
+          },
+        });
 
-    if (!job) {
-      throw new NotFoundException(`Solicitud ${jobId} no encontrada`);
-    }
+        if (!job) {
+          throw new NotFoundException(`Solicitud ${jobId} no encontrada`);
+        }
 
-    if (job.clientId !== userId) {
-      throw new ForbiddenException('Solo el cliente que creó la solicitud puede aceptar una oferta');
-    }
+        if (job.clientId !== userId) {
+          throw new ForbiddenException('Solo el cliente que creó la solicitud puede aceptar una oferta');
+        }
 
-    JobStateMachine.assertCanTransition(job.status as unknown as JobStatus, JobStatus.ACEPTADA);
+        const bid = await tx.bid.findUnique({
+          where: { id: bidId },
+        });
 
-    const bid = await this.prisma.bid.findUnique({
-      where: { id: bidId },
-    });
+        if (!bid || bid.jobRequestId !== jobId) {
+          throw new NotFoundException(`Oferta ${bidId} no encontrada en la solicitud ${jobId}`);
+        }
 
-    if (!bid || bid.jobRequestId !== jobId) {
-      throw new NotFoundException(`Oferta ${bidId} no encontrada en la solicitud ${jobId}`);
-    }
+        // Idempotencia ante doble toque
+        if (
+          job.status === JobStatus.ACEPTADA &&
+          job.workerId === bid.workerId &&
+          bid.status === 'ACEPTADA'
+        ) {
+          const existingHold = await tx.ledgerEntry.findFirst({
+            where: { jobRequestId: jobId, type: 'HOLD_ESCROW' },
+          });
+          if (existingHold) {
+            return {
+              updatedJob: job,
+              agreedPrice: Number(job.agreedPrice ?? job.budget),
+              alreadyAccepted: true,
+            };
+          }
+        }
 
-    const depositDeadline = new Date(Date.now() + 15 * 60 * 1000); // 15 minutos
+        JobStateMachine.assertCanTransition(job.status as unknown as JobStatus, JobStatus.ACEPTADA);
 
-    // Actualizar oferta aceptada
-    await this.prisma.bid.update({
-      where: { id: bidId },
-      data: { status: 'ACEPTADA' },
-    });
+        const price = Number(bid.counterAmount ?? bid.amount);
+        const serviceFee = 2.0;
+        const totalRequired = Number((price + serviceFee).toFixed(2));
 
-    // Rechazar otras ofertas de esta solicitud
-    await this.prisma.bid.updateMany({
-      where: {
-        jobRequestId: jobId,
-        id: { not: bidId },
+        // Obtener o crear billetera del cliente y bloquearla
+        let wallet = await tx.wallet.findUnique({ where: { userId } });
+        if (!wallet) {
+          wallet = await tx.wallet.create({ data: { userId } });
+        }
+        await tx.$queryRaw`SELECT id FROM "wallets" WHERE id = ${wallet.id} FOR UPDATE`;
+
+        const existingHold = await tx.ledgerEntry.findFirst({
+          where: {
+            walletId: wallet.id,
+            jobRequestId: jobId,
+            type: 'HOLD_ESCROW',
+          },
+        });
+
+        if (!existingHold) {
+          const balanceResult = await tx.$queryRaw<{ balance: number }[]>`
+            SELECT COALESCE(SUM(amount), 0)::float AS balance
+            FROM "ledger_entries"
+            WHERE wallet_id = ${wallet.id}
+          `;
+          const available = Number((balanceResult[0]?.balance ?? 0).toFixed(2));
+          const missing = Number(Math.max(0, totalRequired - available).toFixed(2));
+
+          if (missing > 0) {
+            if (!paymentMethod) {
+              throw new BadRequestException({
+                code: 'SALDO_INSUFICIENTE',
+                message: `Saldo insuficiente. Necesitas S/ ${totalRequired.toFixed(2)}, tienes S/ ${available.toFixed(2)} y te faltan S/ ${missing.toFixed(2)}.`,
+                totalRequired,
+                available,
+                missing,
+              });
+            }
+
+            const methodLabel = paymentMethod === 'YAPE_PLIN_DEMO' ? 'Yape/Plin (DEMO)' : 'Tarjeta (DEMO)';
+            await tx.ledgerEntry.create({
+              data: {
+                walletId: wallet.id,
+                amount: missing,
+                type: 'DEPOSIT',
+                jobRequestId: jobId,
+                description: `Recarga exacta vía ${methodLabel} para chamba #${jobId}`,
+              },
+            });
+          }
+
+          await tx.ledgerEntry.create({
+            data: {
+              walletId: wallet.id,
+              amount: -totalRequired,
+              type: 'HOLD_ESCROW',
+              jobRequestId: jobId,
+              description: `Garantía retenida (S/ ${price.toFixed(2)} + S/ 2.00 tarifa) para chamba #${jobId}`,
+            },
+          });
+        }
+
+        // Actualizar oferta aceptada y rechazar el resto
+        await tx.bid.update({
+          where: { id: bidId },
+          data: { status: 'ACEPTADA' },
+        });
+
+        await tx.bid.updateMany({
+          where: {
+            jobRequestId: jobId,
+            id: { not: bidId },
+          },
+          data: { status: 'RECHAZADA' },
+        });
+
+        const savedJob = await tx.jobRequest.update({
+          where: { id: jobId },
+          data: {
+            status: JobStatus.ACEPTADA,
+            workerId: bid.workerId,
+            agreedPrice: price,
+            budget: price,
+            acceptedAt: new Date(),
+            depositDeadline: null,
+          },
+          include: {
+            bids: true,
+            worker: true,
+            client: true,
+          },
+        });
+
+        return { updatedJob: savedJob, agreedPrice: price, alreadyAccepted: false };
       },
-      data: { status: 'RECHAZADA' },
-    });
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
 
-    // Actualizar solicitud de trabajo a ACEPTADA
-    const updatedJob = await this.prisma.jobRequest.update({
-      where: { id: jobId },
-      data: {
-        status: JobStatus.ACEPTADA,
-        workerId: bid.workerId,
-        agreedPrice: bid.amount,
-        acceptedAt: new Date(),
-        depositDeadline,
-      },
-      include: {
-        bids: true,
-        worker: true,
-        client: true,
-      },
-    });
-
-    if (this.eventsGateway?.server) {
+    if (!alreadyAccepted && this.eventsGateway?.server) {
       const room = `job:${jobId}`;
       this.eventsGateway.server.to(room).emit('bidAccepted', {
         jobRequestId: jobId,
-        bidId: bid.id,
-        agreedAmount: Number(bid.amount),
+        bidId,
+        agreedAmount: agreedPrice,
         acceptedBy: userId,
-        depositDeadline: depositDeadline.toISOString(),
         timestamp: new Date().toISOString(),
       });
     }
 
-    this.logger.log(`✅ Oferta ${bidId} aceptada para job ${jobId}. Chamba pasa a ACEPTADA.`);
+    this.logger.log(`✅ Oferta ${bidId} aceptada con Escrow retenido para job ${jobId}.`);
     return updatedJob;
   }
 
@@ -568,6 +665,18 @@ export class JobsService {
     if (workerPhases.includes(dto.phase)) {
       if (!isWorker) {
         throw new ForbiddenException('Solo el chambeador asignado puede avanzar esta fase');
+      }
+      // L1: Rechazar EN_CAMINO y fases siguientes si no existe retención de garantía en Escrow
+      const holdEntry = await this.prisma.ledgerEntry.findFirst({
+        where: {
+          jobRequestId: jobId,
+          type: 'HOLD_ESCROW',
+        },
+      });
+      if (!holdEntry) {
+        throw new BadRequestException(
+          'No existe retención de garantía (Escrow) para esta chamba. El cliente debe pagar al aceptar la oferta.',
+        );
       }
     }
 

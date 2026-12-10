@@ -57,7 +57,7 @@ describe('JobsController', () => {
   it('debe permitir aceptar una oferta delegando al servicio', async () => {
     mockJobsService.acceptBid.mockResolvedValue({ id: 'job-1', status: JobStatus.ACEPTADA });
     const result = await controller.acceptBid({ id: 'user-1' }, 'job-1', 'bid-1');
-    expect(service.acceptBid).toHaveBeenCalledWith('user-1', 'job-1', 'bid-1');
+    expect(service.acceptBid).toHaveBeenCalledWith('user-1', 'job-1', 'bid-1', undefined);
     expect(result.status).toBe(JobStatus.ACEPTADA);
   });
 

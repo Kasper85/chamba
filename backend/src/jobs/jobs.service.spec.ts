@@ -31,6 +31,11 @@ describe('JobsService (Unit Tests)', () => {
       findFirst: vi.fn(),
       create: vi.fn(),
     },
+    wallet: {
+      findUnique: vi.fn(),
+      create: vi.fn(),
+    },
+    $queryRaw: vi.fn(),
     user: {
       update: vi.fn(),
     },
@@ -232,44 +237,143 @@ describe('JobsService (Unit Tests)', () => {
     });
   });
 
-  describe('acceptBid', () => {
-    it('debe permitir al cliente aceptar una oferta y pasar la chamba a ACEPTADA con plazo de 15 min', async () => {
-      const mockJob = {
-        id: 'job-1',
-        clientId: 'client-user-1',
-        status: JobStatus.NEGOCIANDO,
-      };
-      const mockBid = {
-        id: 'bid-1',
-        jobRequestId: 'job-1',
-        workerId: 'wp-1',
-        amount: 65.0,
-        status: 'PENDIENTE',
-      };
+  describe('acceptBid (L1 — Aceptar + Recargar si falta + Retener en una transacción)', () => {
+    const mockJob = {
+      id: 'job-1',
+      clientId: 'client-user-1',
+      status: JobStatus.NEGOCIANDO,
+      budget: 70.0,
+    };
+    const mockBid = {
+      id: 'bid-1',
+      jobRequestId: 'job-1',
+      workerId: 'wp-1',
+      amount: 70.0,
+      counterAmount: null,
+      status: 'PENDIENTE',
+    };
+
+    it('debe aceptar y retener directamente cuando el saldo es suficiente (sin depósito extra)', async () => {
       mockPrismaService.jobRequest.findUnique.mockResolvedValue(mockJob);
       mockPrismaService.bid.findUnique.mockResolvedValue(mockBid);
+      mockPrismaService.wallet.findUnique.mockResolvedValue({ id: 'wallet-c1', userId: 'client-user-1' });
+      mockPrismaService.ledgerEntry.findFirst.mockResolvedValue(null);
+      mockPrismaService.$queryRaw
+        .mockResolvedValueOnce([{ id: 'wallet-c1' }]) // FOR UPDATE
+        .mockResolvedValueOnce([{ balance: 100.0 }]); // SUM(amount)
       mockPrismaService.bid.update.mockResolvedValue({ ...mockBid, status: 'ACEPTADA' });
       mockPrismaService.jobRequest.update.mockResolvedValue({
         ...mockJob,
         status: JobStatus.ACEPTADA,
         workerId: 'wp-1',
-        agreedPrice: 65.0,
+        agreedPrice: 70.0,
+        depositDeadline: null,
       });
 
       const updatedJob = await service.acceptBid('client-user-1', 'job-1', 'bid-1');
 
       expect(updatedJob.status).toBe(JobStatus.ACEPTADA);
+      expect(mockPrismaService.ledgerEntry.create).toHaveBeenCalledTimes(1);
+      expect(mockPrismaService.ledgerEntry.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            walletId: 'wallet-c1',
+            amount: -72.0,
+            type: 'HOLD_ESCROW',
+            jobRequestId: 'job-1',
+          }),
+        }),
+      );
       expect(mockPrismaService.jobRequest.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 'job-1' },
           data: expect.objectContaining({
-            status: JobStatus.ACEPTADA,
-            workerId: 'wp-1',
-            agreedPrice: 65.0,
+            depositDeadline: null,
           }),
         }),
       );
       expect(mockEventsGateway.server.to).toHaveBeenCalledWith('job:job-1');
+    });
+
+    it('debe lanzar SALDO_INSUFICIENTE con totalRequired, available y missing si no alcanza y no hay paymentMethod', async () => {
+      mockPrismaService.jobRequest.findUnique.mockResolvedValue(mockJob);
+      mockPrismaService.bid.findUnique.mockResolvedValue(mockBid);
+      mockPrismaService.wallet.findUnique.mockResolvedValue({ id: 'wallet-c1', userId: 'client-user-1' });
+      mockPrismaService.ledgerEntry.findFirst.mockResolvedValue(null);
+      mockPrismaService.$queryRaw
+        .mockResolvedValueOnce([{ id: 'wallet-c1' }])
+        .mockResolvedValueOnce([{ balance: 20.0 }]);
+
+      try {
+        await service.acceptBid('client-user-1', 'job-1', 'bid-1');
+        expect.unreachable('Debió lanzar BadRequestException');
+      } catch (err: any) {
+        expect(err).toBeInstanceOf(BadRequestException);
+        const resp = err.getResponse();
+        expect(resp.code).toBe('SALDO_INSUFICIENTE');
+        expect(resp.totalRequired).toBe(72.0);
+        expect(resp.available).toBe(20.0);
+        expect(resp.missing).toBe(52.0);
+      }
+      expect(mockPrismaService.ledgerEntry.create).not.toHaveBeenCalled();
+      expect(mockPrismaService.jobRequest.update).not.toHaveBeenCalled();
+    });
+
+    it('debe recargar exactamente lo faltante y retener cuando se envía paymentMethod=YAPE_PLIN_DEMO', async () => {
+      mockPrismaService.jobRequest.findUnique.mockResolvedValue(mockJob);
+      mockPrismaService.bid.findUnique.mockResolvedValue(mockBid);
+      mockPrismaService.wallet.findUnique.mockResolvedValue({ id: 'wallet-c1', userId: 'client-user-1' });
+      mockPrismaService.ledgerEntry.findFirst.mockResolvedValue(null);
+      mockPrismaService.$queryRaw
+        .mockResolvedValueOnce([{ id: 'wallet-c1' }])
+        .mockResolvedValueOnce([{ balance: 20.0 }]);
+      mockPrismaService.jobRequest.update.mockResolvedValue({
+        ...mockJob,
+        status: JobStatus.ACEPTADA,
+        workerId: 'wp-1',
+        agreedPrice: 70.0,
+      });
+
+      const res = await service.acceptBid('client-user-1', 'job-1', 'bid-1', 'YAPE_PLIN_DEMO');
+
+      expect(res.status).toBe(JobStatus.ACEPTADA);
+      expect(mockPrismaService.ledgerEntry.create).toHaveBeenCalledTimes(2);
+      expect(mockPrismaService.ledgerEntry.create).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          data: expect.objectContaining({
+            amount: 52.0,
+            type: 'DEPOSIT',
+            jobRequestId: 'job-1',
+          }),
+        }),
+      );
+      expect(mockPrismaService.ledgerEntry.create).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          data: expect.objectContaining({
+            amount: -72.0,
+            type: 'HOLD_ESCROW',
+            jobRequestId: 'job-1',
+          }),
+        }),
+      );
+    });
+
+    it('doble toque (idempotencia): si ya fue aceptada con HOLD_ESCROW, no duplica asientos', async () => {
+      mockPrismaService.jobRequest.findUnique.mockResolvedValue({
+        ...mockJob,
+        status: JobStatus.ACEPTADA,
+        workerId: 'wp-1',
+        agreedPrice: 70.0,
+      });
+      mockPrismaService.bid.findUnique.mockResolvedValue({ ...mockBid, status: 'ACEPTADA' });
+      mockPrismaService.ledgerEntry.findFirst.mockResolvedValue({ id: 'hold-1', type: 'HOLD_ESCROW' });
+
+      const res = await service.acceptBid('client-user-1', 'job-1', 'bid-1', 'YAPE_PLIN_DEMO');
+
+      expect(res.status).toBe(JobStatus.ACEPTADA);
+      expect(mockPrismaService.ledgerEntry.create).not.toHaveBeenCalled();
+      expect(mockPrismaService.jobRequest.update).not.toHaveBeenCalled();
     });
 
     it('debe lanzar ForbiddenException si quien acepta no es el dueño de la solicitud', async () => {
@@ -297,6 +401,19 @@ describe('JobsService (Unit Tests)', () => {
       afterPhotoUrl: null,
       worker: { id: 'wp-1', userId: 'worker-user-1' },
     };
+
+    beforeEach(() => {
+      mockPrismaService.ledgerEntry.findFirst.mockResolvedValue({ id: 'hold-1', type: 'HOLD_ESCROW' });
+    });
+
+    it('debe rechazar EN_CAMINO si no existe retención HOLD_ESCROW en el ledger (L1)', async () => {
+      mockPrismaService.jobRequest.findUnique.mockResolvedValue(baseJob);
+      mockPrismaService.ledgerEntry.findFirst.mockResolvedValueOnce(null);
+
+      await expect(
+        service.updatePhase('worker-user-1', 'job-phase-1', { phase: JobStatus.EN_CAMINO }),
+      ).rejects.toThrow(BadRequestException);
+    });
 
     it('debe permitir al chambeador avanzar a EN_CAMINO desde ACEPTADA', async () => {
       mockPrismaService.jobRequest.findUnique.mockResolvedValue(baseJob);

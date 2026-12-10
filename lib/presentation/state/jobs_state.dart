@@ -830,7 +830,7 @@ class JobsState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void acceptBid({
+  Future<JobRequest?> acceptBid({
     required String jobId,
     required String bidId,
     required String senderId,
@@ -838,41 +838,54 @@ class JobsState extends ChangeNotifier {
     required String? token,
     required void Function(ChatMessage) onChatMessage,
     required void Function(AppNotification) onNotification,
-  }) {
+    String? paymentMethod,
+  }) async {
     final jobIndex = _jobs.indexWhere((j) => j.id == jobId);
-    if (jobIndex == -1) return;
+    if (jobIndex == -1) return null;
 
     final job = _jobs[jobIndex];
     final bidIndex = job.bids.indexWhere((b) => b.id == bidId);
-    if (bidIndex == -1) return;
+    if (bidIndex == -1) return null;
 
     final acceptedBid = job.bids[bidIndex];
+    final agreedPrice = acceptedBid.counterAmount ?? acceptedBid.amount;
+
+    JobRequest? serverJob;
+    if (!_useMockData && token != null) {
+      serverJob = await _jobsApi.acceptBid(
+        jobId: jobId,
+        bidId: bidId,
+        paymentMethod: paymentMethod,
+        token: token,
+      );
+    }
+
     final updatedBid = acceptedBid.copyWith(status: BidStatus.accepted);
     final updatedBids = List<Bid>.from(job.bids)..[bidIndex] = updatedBid;
 
-    final agreedPrice = acceptedBid.counterAmount ?? acceptedBid.amount;
+    final updatedJob = serverJob != null
+        ? serverJob.copyWith(
+            bids: updatedBids,
+            workerName: acceptedBid.workerName,
+          )
+        : job.copyWith(
+            status: JobStatus.onTheWay,
+            acceptedBidId: bidId,
+            workerId: acceptedBid.workerId,
+            workerName: acceptedBid.workerName,
+            budget: agreedPrice,
+            bids: updatedBids,
+          );
 
-    _jobs[jobIndex] = job.copyWith(
-      status: JobStatus.onTheWay,
-      acceptedBidId: bidId,
-      workerId: acceptedBid.workerId,
-      workerName: acceptedBid.workerName,
-      budget: agreedPrice,
-      bids: updatedBids,
-    );
-
+    _jobs[jobIndex] = updatedJob;
     _activeJobId = jobId;
 
-    _eventsSocket.emitAcceptBid(
-      jobRequestId: jobId,
-      bidId: bidId,
-      agreedAmount: agreedPrice,
-    );
-
-    if (token != null) {
-      _jobsApi
-          .acceptBid(jobId: jobId, bidId: bidId, token: token)
-          .then((_) {}, onError: (_) {});
+    if (_useMockData || token == null) {
+      _eventsSocket.emitAcceptBid(
+        jobRequestId: jobId,
+        bidId: bidId,
+        agreedAmount: agreedPrice,
+      );
     }
 
     onChatMessage(
@@ -902,6 +915,7 @@ class JobsState extends ChangeNotifier {
     );
 
     notifyListeners();
+    return updatedJob;
   }
 
   void confirmArrival(

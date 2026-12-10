@@ -138,17 +138,28 @@ class JobsApiService {
     return Bid.fromJson(data);
   }
 
-  /// El cliente acepta una oferta. La chamba pasa a ACEPTADA.
+  /// El cliente acepta una oferta y retiene fondos en garantía en una sola operación (L1).
   Future<JobRequest> acceptBid({
     required String jobId,
     required String bidId,
+    String? paymentMethod,
     String? token,
   }) async {
+    final body = <String, dynamic>{
+      'paymentMethod': ?paymentMethod,
+    };
     final response = await apiClient.post(
       '/api/v1/jobs/$jobId/bids/$bidId/accept',
-      body: {},
+      body: body,
       token: token,
     );
+
+    if (!response.isSuccess || response.data == null) {
+      final errorMsg = response.data is Map
+          ? (response.data['message']?.toString() ?? 'Error al aceptar la oferta')
+          : 'Error al aceptar la oferta';
+      throw ApiException(errorMsg, response.statusCode, response.data);
+    }
 
     final data = response.data is Map<String, dynamic>
         ? response.data as Map<String, dynamic>

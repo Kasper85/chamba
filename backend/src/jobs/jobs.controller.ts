@@ -15,6 +15,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { CreateJobDto } from './dto/create-job.dto.js';
 import { CreateBidDto } from './dto/create-bid.dto.js';
 import { CounterBidDto } from './dto/counter-bid.dto.js';
+import { AcceptBidDto } from './dto/accept-bid.dto.js';
 import { FindJobsDto } from './dto/find-jobs.dto.js';
 import { UpdateJobPhaseDto } from './dto/update-job-phase.dto.js';
 import { CancelJobDto } from './dto/cancel-job.dto.js';
@@ -106,16 +107,18 @@ export class JobsController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Aceptar una oferta de un técnico',
-    description: 'La chamba pasa a ACEPTADA con una ventana de 15 minutos para depósito de garantía.',
+    summary: 'Aceptar una oferta de un técnico y retener fondos en garantía (L1)',
+    description:
+      'Calcula precio + S/ 2 en servidor, recarga lo faltante si se indica paymentMethod y retiene el Escrow en una sola transacción.',
   })
-  @ApiResponse({ status: 200, description: 'Oferta aceptada y chamba en estado ACEPTADA' })
+  @ApiResponse({ status: 200, description: 'Oferta aceptada, fondos retenidos y chamba en estado ACEPTADA' })
   async acceptBid(
     @CurrentUser() user: { id: string },
     @Param('id') id: string,
     @Param('bidId') bidId: string,
+    @Body() dto?: AcceptBidDto,
   ) {
-    return this.jobsService.acceptBid(user.id, id, bidId);
+    return this.jobsService.acceptBid(user.id, id, bidId, dto?.paymentMethod);
   }
 
   @Put(':id/phase')

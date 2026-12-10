@@ -554,9 +554,10 @@ class AppState extends ChangeNotifier {
   }) =>
       jobsState.rejectBid(jobId: jobId, bidId: bidId);
 
-  void acceptBid({
+  Future<JobRequest?> acceptBid({
     required String jobId,
     required String bidId,
+    String? paymentMethod,
   }) =>
       jobsState.acceptBid(
         jobId: jobId,
@@ -566,6 +567,7 @@ class AppState extends ChangeNotifier {
         token: authState.authToken,
         onChatMessage: chatState.addMessage,
         onNotification: chatState.addNotification,
+        paymentMethod: paymentMethod,
       );
 
   void confirmArrival(String jobId) => jobsState.confirmArrival(

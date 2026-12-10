@@ -485,6 +485,21 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
                 ],
               ),
               const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.tertiary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Pago asegurado: S/ ${_job.budget.toStringAsFixed(0)} retenido',
+                  style: AppTypography.labelMd.copyWith(
+                    color: AppColors.tertiary,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
               Text(
                 'El cliente tiene fondos asegurados en garantía. Presiona "Estoy en camino" cuando salgas al domicilio.',
                 style: AppTypography.bodyMd.copyWith(color: AppColors.neutral),

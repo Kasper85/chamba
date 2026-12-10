@@ -8,6 +8,7 @@ import '../../core/widgets/chamba_badge.dart';
 import '../../core/widgets/price_dial_stepper.dart';
 import '../../data/models/job_request.dart';
 import '../../data/models/bid.dart';
+import '../../data/services/api_client.dart';
 import '../state/app_state.dart';
 import '../widgets/bids/received_bid_card.dart';
 import 'worker_profile_detail_screen.dart';
@@ -308,44 +309,102 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
     );
   }
 
-  Future<void> _executeAcceptAndHold(Bid bid, double agreedPrice, double totalEscrow) async {
+  Future<void> _executeAcceptAndHold(
+    Bid bid,
+    double agreedPrice,
+    double totalEscrow, {
+    String? paymentMethod,
+  }) async {
     try {
-      await widget.appState.holdEscrowFunds(
+      await widget.appState.acceptBid(
         jobId: _currentJob.id,
-        amount: totalEscrow,
+        bidId: bid.id,
+        paymentMethod: paymentMethod,
       );
-    } catch (e) {
+    } on ApiException catch (e) {
       if (!mounted) return;
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Row(
-            children: [
-              Icon(Icons.warning_amber_rounded, color: AppColors.error),
-              SizedBox(width: 8),
-              Text('Saldo insuficiente'),
+      final isInsufficientBalance = e.data is Map &&
+          (e.data['code'] == 'SALDO_INSUFICIENTE' ||
+              e.message.toUpperCase().contains('SALDO INSUFICIENTE'));
+
+      if (isInsufficientBalance) {
+        final dataMap = e.data as Map;
+        final totalReq = (dataMap['totalRequired'] as num?)?.toDouble() ?? totalEscrow;
+        final available = (dataMap['available'] as num?)?.toDouble() ?? 0.0;
+        final missing = (dataMap['missing'] as num?)?.toDouble() ?? (totalReq - available);
+
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Row(
+              children: [
+                Icon(Icons.account_balance_wallet_outlined, color: AppColors.secondary),
+                SizedBox(width: 8),
+                Expanded(child: Text('No tienes saldo suficiente')),
+              ],
+            ),
+            content: Text(
+              'Se requiere retener S/ ${totalReq.toStringAsFixed(2)} (S/ ${agreedPrice.toStringAsFixed(0)} + S/ 2.00 tarifa).\n'
+              'Tu saldo disponible es S/ ${available.toStringAsFixed(2)}.\n\n'
+              '¿Quieres recargar exactamente S/ ${missing.toStringAsFixed(2)} para confirmar la oferta?',
+              style: AppTypography.bodyMd,
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Cancelar', style: TextStyle(color: AppColors.muted)),
+              ),
+              OutlinedButton(
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  _executeAcceptAndHold(
+                    bid,
+                    agreedPrice,
+                    totalEscrow,
+                    paymentMethod: 'TARJETA_DEMO',
+                  );
+                },
+                child: const Text('Tarjeta (DEMO)'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF7209B7)),
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  _executeAcceptAndHold(
+                    bid,
+                    agreedPrice,
+                    totalEscrow,
+                    paymentMethod: 'YAPE_PLIN_DEMO',
+                  );
+                },
+                child: const Text('Yape / Plin (DEMO)', style: TextStyle(color: Colors.white)),
+              ),
             ],
           ),
-          content: Text(
-            'No cuentas con saldo suficiente en tu billetera CHAMBA para retener los S/ ${totalEscrow.toStringAsFixed(2)} de garantía en custodia (S/ ${agreedPrice.toStringAsFixed(0)} + S/ 2.00 tarifa).\n\nPor favor recarga saldo antes de confirmar el servicio.',
-            style: AppTypography.bodyMd,
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Entendido'),
-            ),
-          ],
+        );
+      }
+      return;
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error al aceptar la oferta: $e'),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
         ),
       );
       return;
     }
 
     if (!mounted) return;
-    widget.appState.acceptBid(
-      jobId: _currentJob.id,
-      bidId: bid.id,
-    );
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
         builder: (_) => JobTrackingScreen(
