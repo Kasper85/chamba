@@ -36,6 +36,7 @@ class _ClientJobTrackingViewState extends State<ClientJobTrackingView> {
   void initState() {
     super.initState();
     _job = widget.job;
+    widget.appState.joinJobRoom(_job.id);
     widget.appState.addListener(_onStateChange);
   }
 
@@ -51,6 +52,7 @@ class _ClientJobTrackingViewState extends State<ClientJobTrackingView> {
 
   @override
   void dispose() {
+    widget.appState.leaveJobRoom(_job.id);
     widget.appState.removeListener(_onStateChange);
     super.dispose();
   }

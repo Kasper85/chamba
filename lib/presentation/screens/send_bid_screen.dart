@@ -201,24 +201,36 @@ class _SendBidScreenState extends State<SendBidScreen> with SingleTickerProvider
     }
 
     setState(() => _isSubmitting = true);
-    await Future.delayed(const Duration(milliseconds: 500));
 
     final transcript = _hasVoiceNote
         ? 'Hola vecino, tengo las herramientas en mi moto y puedo resolver ${_selectedInclusions.contains("Incluye materiales") ? "incluyendo materiales" : "la mano de obra"} de inmediato.'
         : null;
 
-    widget.appState.submitBid(
-      jobId: widget.job.id,
-      amount: _proposedAmount,
-      etaMinutes: _selectedEtaMinutes,
-      message: _messageController.text.trim(),
-      hasVoiceNote: _hasVoiceNote,
-      voiceDurationSeconds: _voiceSeconds,
-      voiceTranscriptPreview: transcript,
-      includesMaterials: _selectedInclusions.contains('Incluye materiales'),
-      estimatedArrival: '$_selectedEtaMinutes min',
-      inclusionTags: _selectedInclusions.toList(),
-    );
+    try {
+      await widget.appState.submitBid(
+        jobId: widget.job.id,
+        amount: _proposedAmount,
+        etaMinutes: _selectedEtaMinutes,
+        message: _messageController.text.trim(),
+        hasVoiceNote: _hasVoiceNote,
+        voiceDurationSeconds: _voiceSeconds,
+        voiceTranscriptPreview: transcript,
+        includesMaterials: _selectedInclusions.contains('Incluye materiales'),
+        estimatedArrival: '$_selectedEtaMinutes min',
+        inclusionTags: _selectedInclusions.toList(),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
 
     if (!mounted) return;
     setState(() => _isSubmitting = false);

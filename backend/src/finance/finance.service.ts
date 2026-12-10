@@ -221,7 +221,25 @@ export class FinanceService {
           );
         }
 
+        const alreadyRefunded = await tx.ledgerEntry.findFirst({
+          where: {
+            jobRequestId,
+            type: 'REFUND_ESCROW',
+          },
+        });
+
+        if (alreadyRefunded) {
+          throw new ConflictException(
+            `Los fondos de la solicitud #${jobRequestId} ya fueron reembolsados previamente`,
+          );
+        }
+
         const totalCustody = Math.abs(Number(holdEntry.amount));
+        if (releaseAmount !== undefined && releaseAmount > totalCustody) {
+          throw new BadRequestException(
+            `El monto a liberar (S/ ${releaseAmount.toFixed(2)}) no puede superar lo retenido en custodia (S/ ${totalCustody.toFixed(2)})`,
+          );
+        }
         const agreedPrice = releaseAmount ?? (totalCustody > 2.0 ? Number((totalCustody - 2.0).toFixed(2)) : totalCustody);
         const serviceFee = Number((totalCustody - agreedPrice).toFixed(2));
         const commission = Number((agreedPrice * 0.08).toFixed(2));

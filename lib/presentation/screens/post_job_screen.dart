@@ -1193,7 +1193,28 @@ class _PostJobScreenState extends State<PostJobScreen> {
                     setState(() => _proposedBudget = val);
                   },
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceContainer,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0x14202D33)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.info_outline, size: 18, color: AppColors.primary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Al aceptar una oferta se suma una tarifa de servicio de S/ 2.00 (total estimado: S/ ${(_proposedBudget + 2).toStringAsFixed(0)}).',
+                          style: AppTypography.labelSm.copyWith(color: AppColors.neutral),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
 
                 // Publish CTA
                 ChambaButton(

@@ -62,24 +62,45 @@ Las referencias `archivo:línea` son de `main` en `6dfe19e`; compruébalas antes
 **Hoy:** el backend emite `jobPhaseUpdated`, `jobCancelled`, `jobAutoReleased`, `disputeOpened`, `disputeResolved`, pero la app no los escucha.
 
 **Criterios:**
-- [ ] La pantalla de la otra parte se actualiza sola; ambos entran a la sala de la chamba.
-- [ ] Al reconectar o volver a la app se vuelve a consultar el estado.
-- [ ] **Sin** avisos o banners adicionales.
+- [x] La pantalla de la otra parte se actualiza sola; ambos entran a la sala de la chamba.
+- [x] Al reconectar o volver a la app se vuelve a consultar el estado.
+- [x] **Sin** avisos o banners adicionales.
 
 ## L6 — Una sola oferta activa por técnico (app + backend)
 **Hoy:** la app envía la oferta por Socket.IO y por REST a la vez (`jobs_state.dart:709-739`) y el servidor no impide ofertas repetidas.
 
 **Criterios:**
-- [ ] En modo real la oferta se envía **solo por REST**.
-- [ ] Segunda oferta activa del mismo técnico en la misma chamba → `409`, comprobado dentro de una transacción. **No** agregues índice único (puede haber duplicados en producción y rompería el despliegue).
-- [ ] Botón **"Retirar mi oferta"**; después puede enviar una nueva. Estado nuevo `RETIRADA` en `BidStatus` con su migración; el cliente no ve las retiradas.
-- [ ] El botón de enviar se bloquea mientras espera respuesta.
-- [ ] La oferta entrante muestra los datos reales del técnico, no `4.9 / 42 / verificado` fijos (`jobs_state.dart:1088-1090`).
+- [x] En modo real la oferta se envía **solo por REST**.
+- [x] Segunda oferta activa del mismo técnico en la misma chamba → `409`, comprobado dentro de una transacción. **No** agregues índice único (puede haber duplicados en producción y rompería el despliegue).
+- [x] Botón **"Retirar mi oferta"**; después puede enviar una nueva. Estado nuevo `RETIRADA` en `BidStatus` con su migración; el cliente no ve las retiradas.
+- [x] El botón de enviar se bloquea mientras espera respuesta.
+- [x] La oferta entrante muestra los datos reales del técnico, no `4.9 / 42 / verificado` fijos (`jobs_state.dart:1088-1090`).
 
 ## L7 — Oferta y tarifa claras (app)
-- [ ] La tarjeta de oferta muestra **"S/ 70 + S/ 2 = S/ 72"** (según la oferta o contraoferta).
-- [ ] Al publicar se avisa la tarifa de S/ 2.
-- [ ] Si la oferta iguala el presupuesto: etiqueta **"Acepta tu precio"**. No se asigna sola.
+- [x] La tarjeta de oferta muestra **"S/ 70 + S/ 2 = S/ 72"** (según la oferta o contraoferta).
+- [x] Al publicar se avisa la tarifa de S/ 2.
+- [x] Si la oferta iguala el presupuesto: etiqueta **"Acepta tu precio"**. No se asigna sola.
+
+## L7b — Correcciones de la revisión de L1–L7 (backend) · hacer ANTES de L8
+Encontradas leyendo el código; ninguna prueba actual las cubre.
+
+**1. Endpoints de dinero abiertos.** `POST /finance/escrow/hold`, `/release` y `/refund` siguen disponibles para cualquier usuario (`finance.controller.ts`):
+- Retener S/ 1 en una chamba y luego aceptar: `acceptBid` encuentra una retención y no cobra más, pero al confirmar el técnico recibe el precio completo.
+- `release` admite un `amount` mayor que lo retenido y un `workerUserId` cualquiera: crea saldo de la nada.
+- Tras un `refund`, `releaseEscrow` paga igual, porque solo mira `RELEASE_ESCROW`.
+
+- [x] Los tres endpoints quedan restringidos a `SUPPORT`/`ADMIN`; quitar de la app los métodos que ya no se usan.
+- [x] `acceptBid` y el paso a `EN_CAMINO` exigen una retención igual a precio + S/ 2 y no reembolsada.
+- [x] `releaseEscrow` rechaza montos mayores que lo retenido y chambas ya reembolsadas.
+
+**2. Se puede aceptar una oferta retirada.** `acceptBid` no revisa el estado de la oferta.
+- [x] Solo se aceptan ofertas `PENDIENTE` o `CONTRAOFERTA` (sin romper la idempotencia del doble toque).
+- [x] Al rechazar las demás ofertas no se pisa el estado `RETIRADA`.
+
+**3. Límite de PIN con peticiones simultáneas.** El contador se lee y luego se escribe.
+- [x] Incremento atómico, para que no se puedan superar los 5 intentos en paralelo.
+
+- [x] Una prueba unitaria por cada caso anterior.
 
 ## L8 — Foto con cámara en SOS (app)
 **Hoy:** al tomar la foto la app vuelve al inicio. Causa probable (**sin reproducir**): Android recrea la actividad y no se usa `retrieveLostData()`.

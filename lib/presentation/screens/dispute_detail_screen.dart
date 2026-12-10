@@ -40,7 +40,28 @@ class _DisputeDetailScreenState extends State<DisputeDetailScreen> {
     super.initState();
     _job = widget.job;
     _isResolved = _job.status == JobStatus.completed;
+    widget.appState.joinJobRoom(_job.id);
+    widget.appState.addListener(_onStateChange);
     _loadDisputeData();
+  }
+
+  void _onStateChange() {
+    if (!mounted) return;
+    final updated = widget.appState.jobs.firstWhere(
+      (j) => j.id == _job.id,
+      orElse: () => _job,
+    );
+    if (updated.status != _job.status) {
+      setState(() {
+        _job = updated;
+        if (_job.status == JobStatus.completed) {
+          _isResolved = true;
+        }
+      });
+      if (_job.status == JobStatus.completed) {
+        _loadDisputeData();
+      }
+    }
   }
 
   Future<void> _loadDisputeData() async {
@@ -65,6 +86,8 @@ class _DisputeDetailScreenState extends State<DisputeDetailScreen> {
 
   @override
   void dispose() {
+    widget.appState.leaveJobRoom(_job.id);
+    widget.appState.removeListener(_onStateChange);
     _statementController.dispose();
     super.dispose();
   }

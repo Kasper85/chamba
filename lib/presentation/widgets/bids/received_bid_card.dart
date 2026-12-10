@@ -11,6 +11,7 @@ import '../../../data/models/worker_profile.dart';
 class ReceivedBidCard extends StatelessWidget {
   final Bid bid;
   final WorkerProfile worker;
+  final double? jobBudget;
   final bool isPlayingVoice;
   final int playbackSecond;
   final VoidCallback onViewProfile;
@@ -22,6 +23,7 @@ class ReceivedBidCard extends StatelessWidget {
     super.key,
     required this.bid,
     required this.worker,
+    this.jobBudget,
     required this.isPlayingVoice,
     required this.playbackSecond,
     required this.onViewProfile,
@@ -33,6 +35,12 @@ class ReceivedBidCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasCounter = bid.counterAmount != null;
+    final effectiveAmount = bid.counterAmount ?? bid.amount;
+    const serviceFee = 2.0;
+    final totalWithFee = effectiveAmount + serviceFee;
+    final matchesBudget = jobBudget != null &&
+        !hasCounter &&
+        (bid.amount - jobBudget!).abs() < 0.01;
     final totalVoiceDuration =
         bid.voiceDurationSeconds > 0 ? bid.voiceDurationSeconds : 12;
 
@@ -196,9 +204,7 @@ class ReceivedBidCard extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          hasCounter
-                              ? bid.counterAmount!.toStringAsFixed(0)
-                              : bid.amount.toStringAsFixed(0),
+                          effectiveAmount.toStringAsFixed(effectiveAmount % 1 == 0 ? 0 : 2),
                           style: AppTypography.numericBid.copyWith(
                             color: AppColors.secondary,
                             fontSize: 26,
@@ -206,6 +212,22 @@ class ReceivedBidCard extends StatelessWidget {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'S/ ${effectiveAmount.toStringAsFixed(effectiveAmount % 1 == 0 ? 0 : 2)} + S/ 2 = S/ ${totalWithFee.toStringAsFixed(totalWithFee % 1 == 0 ? 0 : 2)}',
+                      style: AppTypography.labelSm.copyWith(
+                        color: AppColors.muted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (matchesBudget) ...[
+                      const SizedBox(height: 6),
+                      _buildInclusionPill(
+                        'Acepta tu precio',
+                        const Color(0xFF047857),
+                        const Color(0xFFD1FAE5),
+                      ),
+                    ],
                   ],
                 ),
                 TextButton.icon(

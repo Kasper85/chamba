@@ -3,6 +3,7 @@ enum BidStatus {
   countered,
   accepted,
   rejected,
+  withdrawn,
 }
 
 class Bid {
@@ -100,6 +101,7 @@ class Bid {
     final statusStr = json['status']?.toString().toUpperCase() ?? 'PENDIENTE';
     BidStatus bidStatus;
     switch (statusStr) {
+      case 'CONTRAOFERTA':
       case 'CONTRAOFERTADA':
       case 'COUNTERED':
         bidStatus = BidStatus.countered;
@@ -111,6 +113,10 @@ class Bid {
       case 'RECHAZADA':
       case 'REJECTED':
         bidStatus = BidStatus.rejected;
+        break;
+      case 'RETIRADA':
+      case 'WITHDRAWN':
+        bidStatus = BidStatus.withdrawn;
         break;
       default:
         bidStatus = BidStatus.pending;

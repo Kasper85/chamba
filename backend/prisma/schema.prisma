@@ -41,6 +41,7 @@ enum BidStatus {
   ACEPTADA
   RECHAZADA
   CONTRAOFERTA
+  RETIRADA
 }
 
 enum DisputeStatus {
