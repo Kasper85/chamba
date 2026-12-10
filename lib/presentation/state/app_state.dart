@@ -10,14 +10,12 @@ import '../../data/models/worker_profile.dart';
 import '../../data/services/ai_api_service.dart';
 import '../../data/services/api_client.dart';
 import '../../data/services/auth_api_service.dart';
-import '../../data/services/chat_api_service.dart';
 import '../../data/services/disputes_api_service.dart';
 import '../../data/services/events_socket_service.dart';
 import '../../data/services/finance_api_service.dart';
 import '../../data/services/jobs_api_service.dart';
 import '../../data/services/local_cache_service.dart';
 import '../../data/services/location_api_service.dart';
-import '../../data/services/profile_api_service.dart';
 import '../../data/services/session_storage.dart';
 import '../../data/services/storage_api_service.dart';
 import 'auth_state.dart';
@@ -34,9 +32,6 @@ class AppState extends ChangeNotifier {
   final LocationApiService _locationApi;
   final EventsSocketService _eventsSocket;
   final LocalCacheService _localCache;
-  late final ChatApiService _chatApi;
-  late final ProfileApiService _profileApi;
-  final Map<String, Map<String, double>> _liveWorkerLocations = {};
 
   late final AuthState authState;
   late final JobsState jobsState;
@@ -53,8 +48,6 @@ class AppState extends ChangeNotifier {
     StorageApiService? storageApi,
     AiApiService? aiApi,
     JobsApiService? jobsApi,
-    ChatApiService? chatApi,
-    ProfileApiService? profileApi,
     EventsSocketService? eventsSocket,
     DisputesApiService? disputesApi,
     bool? useMockData,
@@ -74,8 +67,6 @@ class AppState extends ChangeNotifier {
     final effectiveJobsApi = jobsApi ?? JobsApiService(apiClient: _apiClient);
     final effectiveDisputesApi =
         disputesApi ?? DisputesApiService(apiClient: _apiClient);
-    _chatApi = chatApi ?? ChatApiService(apiClient: _apiClient);
-    _profileApi = profileApi ?? ProfileApiService(apiClient: _apiClient);
 
     // Si se inyecta explícitamente un ApiClient o JobsApiService en tests sin flag,
     // respetamos AppConfig.useMockData salvo que se indique lo contrario.
@@ -100,7 +91,7 @@ class AppState extends ChangeNotifier {
       useMockData: resolvedMockFlag,
     );
     walletState = WalletState(financeApi: effectiveFinanceApi);
-    chatState = ChatState(chatApi: _chatApi, useMockData: resolvedMockFlag);
+    chatState = ChatState();
 
     authState.addListener(notifyListeners);
     jobsState.addListener(notifyListeners);
@@ -131,21 +122,6 @@ class AppState extends ChangeNotifier {
         onNotification: chatState.addNotification,
       ),
     );
-    _eventsSocket.onChatMessageReceived.listen(chatState.handleIncomingChatMessage);
-    _eventsSocket.onChatMessageUpdated.listen(chatState.handleIncomingChatMessage);
-    _eventsSocket.onWorkerLocationUpdated.listen((data) {
-      final jobId = data['jobRequestId']?.toString();
-      final lat = (data['latitude'] as num?)?.toDouble();
-      final lng = (data['longitude'] as num?)?.toDouble();
-      if (jobId != null && lat != null && lng != null) {
-        _liveWorkerLocations[jobId] = {
-          'latitude': lat,
-          'longitude': lng,
-          'heading': (data['heading'] as num?)?.toDouble() ?? 0.0,
-        };
-        notifyListeners();
-      }
-    });
     _eventsSocket.onConnectionChange.listen((_) => notifyListeners());
   }
 
@@ -165,25 +141,7 @@ class AppState extends ChangeNotifier {
   // --- Delegación de servicios ---
   ApiClient get apiClient => _apiClient;
   LocalCacheService get localCache => _localCache;
-  ChatApiService get chatApi => _chatApi;
-  ProfileApiService get profileApi => _profileApi;
   LocationApiService get locationApi => _locationApi;
-  Map<String, double>? liveWorkerLocationFor(String jobId) =>
-      _liveWorkerLocations[jobId];
-  void emitLiveWorkerLocation({
-    required String jobId,
-    required double latitude,
-    required double longitude,
-    double heading = 0.0,
-  }) =>
-      _eventsSocket.emitUpdateJobLocation(
-        jobRequestId: jobId,
-        latitude: latitude,
-        longitude: longitude,
-        heading: heading,
-      );
-  Future<void> fetchChatMessages(String jobId) =>
-      chatState.fetchMessages(jobId: jobId, token: authState.authToken);
   FinanceApiService get financeApi => walletState.financeApi;
   DisputesApiService get disputesApi => jobsState.disputesApi;
   StorageApiService get storageApi => jobsState.storageApi;
@@ -386,6 +344,18 @@ class AppState extends ChangeNotifier {
         filename: filename,
         token: authState.authToken,
         prompt: prompt,
+      );
+
+  Future<DisputeDetailData?> openDispute({
+    required String jobId,
+    required String reason,
+    required String statement,
+  }) =>
+      jobsState.openDispute(
+        jobId: jobId,
+        reason: reason,
+        statement: statement,
+        token: authState.authToken,
       );
 
   Future<DisputeDetailData?> getDisputeForJob(String jobId) =>
@@ -596,9 +566,10 @@ class AppState extends ChangeNotifier {
   }) =>
       jobsState.rejectBid(jobId: jobId, bidId: bidId);
 
-  void acceptBid({
+  Future<JobRequest?> acceptBid({
     required String jobId,
     required String bidId,
+    String? paymentMethod,
   }) =>
       jobsState.acceptBid(
         jobId: jobId,
@@ -608,6 +579,17 @@ class AppState extends ChangeNotifier {
         token: authState.authToken,
         onChatMessage: chatState.addMessage,
         onNotification: chatState.addNotification,
+        paymentMethod: paymentMethod,
+      );
+
+  Future<bool> verifyJobPin({
+    required String jobId,
+    required String pin,
+  }) =>
+      jobsState.verifyJobPin(
+        jobId: jobId,
+        pin: pin,
+        token: authState.authToken,
       );
 
   void confirmArrival(String jobId) => jobsState.confirmArrival(
@@ -683,7 +665,6 @@ class AppState extends ChangeNotifier {
       senderName:
           isFromWorker ? currentWorkerProfile.name : authState.clientName,
       proposalAmount: proposalAmount,
-      token: authState.authToken,
     );
   }
 
@@ -701,7 +682,6 @@ class AppState extends ChangeNotifier {
           : (authState.currentUser?.id ?? 'client-1'),
       senderName:
           isFromWorker ? currentWorkerProfile.name : authState.clientName,
-      token: authState.authToken,
     );
   }
 
@@ -713,7 +693,6 @@ class AppState extends ChangeNotifier {
         messageId: messageId,
         jobId: jobId,
         jobs: jobsState.rawJobs,
-        token: authState.authToken,
       );
 
   void rejectInChatCounterOffer({
@@ -730,7 +709,6 @@ class AppState extends ChangeNotifier {
           : (authState.currentUser?.id ?? 'client-1'),
       senderName:
           isFromWorker ? currentWorkerProfile.name : authState.clientName,
-      token: authState.authToken,
     );
   }
 

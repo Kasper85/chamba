@@ -13,8 +13,6 @@ import { StorageModule } from './storage/storage.module.js';
 import { AiModule } from './ai/ai.module.js';
 import { JobsModule } from './jobs/jobs.module.js';
 import { DisputesModule } from './disputes/disputes.module.js';
-import { ChatModule } from './chat/chat.module.js';
-import { NotificationsModule } from './notifications/notifications.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 
@@ -37,8 +35,6 @@ import { AppService } from './app.service.js';
     LocationModule,
     JobsModule,
     DisputesModule,
-    ChatModule,
-    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -176,6 +176,29 @@ class JobsState extends ChangeNotifier {
     );
   }
 
+  Future<DisputeDetailData?> openDispute({
+    required String jobId,
+    required String reason,
+    required String statement,
+    required String? token,
+  }) async {
+    final jobIndex = _jobs.indexWhere((j) => j.id == jobId);
+    DisputeDetailData? result;
+    if (!_useMockData && token != null) {
+      result = await _disputesApi.openDispute(
+        jobId: jobId,
+        reason: reason,
+        statement: statement,
+        token: token,
+      );
+    }
+    if (jobIndex != -1) {
+      _jobs[jobIndex] = _jobs[jobIndex].copyWith(status: JobStatus.inDispute);
+      notifyListeners();
+    }
+    return result;
+  }
+
   Future<DisputeDetailData?> getDisputeForJob({
     required String jobId,
     required String? token,
@@ -830,7 +853,7 @@ class JobsState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void acceptBid({
+  Future<JobRequest?> acceptBid({
     required String jobId,
     required String bidId,
     required String senderId,
@@ -838,41 +861,54 @@ class JobsState extends ChangeNotifier {
     required String? token,
     required void Function(ChatMessage) onChatMessage,
     required void Function(AppNotification) onNotification,
-  }) {
+    String? paymentMethod,
+  }) async {
     final jobIndex = _jobs.indexWhere((j) => j.id == jobId);
-    if (jobIndex == -1) return;
+    if (jobIndex == -1) return null;
 
     final job = _jobs[jobIndex];
     final bidIndex = job.bids.indexWhere((b) => b.id == bidId);
-    if (bidIndex == -1) return;
+    if (bidIndex == -1) return null;
 
     final acceptedBid = job.bids[bidIndex];
+    final agreedPrice = acceptedBid.counterAmount ?? acceptedBid.amount;
+
+    JobRequest? serverJob;
+    if (!_useMockData && token != null) {
+      serverJob = await _jobsApi.acceptBid(
+        jobId: jobId,
+        bidId: bidId,
+        paymentMethod: paymentMethod,
+        token: token,
+      );
+    }
+
     final updatedBid = acceptedBid.copyWith(status: BidStatus.accepted);
     final updatedBids = List<Bid>.from(job.bids)..[bidIndex] = updatedBid;
 
-    final agreedPrice = acceptedBid.counterAmount ?? acceptedBid.amount;
+    final updatedJob = serverJob != null
+        ? serverJob.copyWith(
+            bids: updatedBids,
+            workerName: acceptedBid.workerName,
+          )
+        : job.copyWith(
+            status: JobStatus.onTheWay,
+            acceptedBidId: bidId,
+            workerId: acceptedBid.workerId,
+            workerName: acceptedBid.workerName,
+            budget: agreedPrice,
+            bids: updatedBids,
+          );
 
-    _jobs[jobIndex] = job.copyWith(
-      status: JobStatus.onTheWay,
-      acceptedBidId: bidId,
-      workerId: acceptedBid.workerId,
-      workerName: acceptedBid.workerName,
-      budget: agreedPrice,
-      bids: updatedBids,
-    );
-
+    _jobs[jobIndex] = updatedJob;
     _activeJobId = jobId;
 
-    _eventsSocket.emitAcceptBid(
-      jobRequestId: jobId,
-      bidId: bidId,
-      agreedAmount: agreedPrice,
-    );
-
-    if (token != null) {
-      _jobsApi
-          .acceptBid(jobId: jobId, bidId: bidId, token: token)
-          .then((_) {}, onError: (_) {});
+    if (_useMockData || token == null) {
+      _eventsSocket.emitAcceptBid(
+        jobRequestId: jobId,
+        bidId: bidId,
+        agreedAmount: agreedPrice,
+      );
     }
 
     onChatMessage(
@@ -902,6 +938,37 @@ class JobsState extends ChangeNotifier {
     );
 
     notifyListeners();
+    return updatedJob;
+  }
+
+  Future<bool> verifyJobPin({
+    required String jobId,
+    required String pin,
+    required String? token,
+  }) async {
+    final jobIndex = _jobs.indexWhere((j) => j.id == jobId);
+
+    if (!_useMockData && token != null) {
+      await _jobsApi.verifyPin(jobId: jobId, pin: pin, token: token);
+      if (jobIndex != -1) {
+        _jobs[jobIndex] = _jobs[jobIndex].copyWith(isPinVerified: true);
+        notifyListeners();
+      }
+      return true;
+    }
+
+    // Modo demo / mock
+    if (jobIndex == -1) return false;
+    final job = _jobs[jobIndex];
+    final validPin = job.securityPin.trim().isNotEmpty
+        ? job.securityPin.trim()
+        : job.confirmationCode.trim();
+    if (pin.trim() == validPin) {
+      _jobs[jobIndex] = job.copyWith(isPinVerified: true);
+      notifyListeners();
+      return true;
+    }
+    throw const ApiException('PIN incorrecto. Pídele al cliente el código de su pantalla.', 400);
   }
 
   void confirmArrival(

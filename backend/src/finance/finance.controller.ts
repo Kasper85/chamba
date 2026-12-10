@@ -2,6 +2,8 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, UseGuards } f
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { FinanceService } from './finance.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../auth/guards/roles.guard.js';
+import { Roles } from '../auth/decorators/roles.decorator.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { HoldEscrowDto } from './dto/hold-escrow.dto.js';
 import { ReleaseEscrowDto } from './dto/release-escrow.dto.js';
@@ -98,12 +100,14 @@ export class FinanceController {
   }
 
   @Post('deposit')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPPORT', 'ADMIN')
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Acreditar fondos directamente a la billetera (recarga de saldo)',
+    summary: 'Acreditar fondos directamente a la billetera (restringido a SUPPORT/ADMIN)',
   })
   @ApiResponse({ status: 201, description: 'Fondos acreditados en el Libro Mayor' })
+  @ApiResponse({ status: 403, description: 'Solo soporte o administrador puede acreditar saldo libre' })
   async deposit(
     @CurrentUser() user: { id: string },
     @Body() dto: DepositWalletDto,

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../core/config/app_config.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/chamba_card.dart';
@@ -490,23 +489,8 @@ class UserProfileScreen extends StatelessWidget {
                     side: const BorderSide(color: AppColors.primary),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  onPressed: () async {
+                  onPressed: () {
                     Navigator.of(ctx).pop();
-                    final token = appState.authToken;
-                    if (!AppConfig.useMockData && token != null) {
-                      try {
-                        await appState.profileApi.createAddress(
-                          token: token,
-                          label: 'Nueva Dirección',
-                          address: appState.clientAddress,
-                          district: appState.clientDistrict,
-                          latitude: appState.userLatitude,
-                          longitude: appState.userLongitude,
-                          isDefault: true,
-                        );
-                      } catch (_) {}
-                    }
-                    if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text('📍 Dirección registrada con éxito para Chiclayo.'),
@@ -581,20 +565,7 @@ class UserProfileScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                     side: const BorderSide(color: Color(0x1F202D33)),
                   ),
-                  onTap: () async {
-                    Navigator.of(ctx).pop();
-                    final token = appState.authToken;
-                    if (!AppConfig.useMockData && token != null) {
-                      try {
-                        await appState.profileApi.createPaymentMethod(
-                          token: token,
-                          type: 'YAPE',
-                          label: 'Yape / Plin',
-                          isDefault: true,
-                        );
-                      } catch (_) {}
-                    }
-                  },
+                  onTap: () => Navigator.of(ctx).pop(),
                 ),
                 const SizedBox(height: 8),
                 ListTile(
@@ -605,20 +576,7 @@ class UserProfileScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                     side: const BorderSide(color: Color(0x1F202D33)),
                   ),
-                  onTap: () async {
-                    Navigator.of(ctx).pop();
-                    final token = appState.authToken;
-                    if (!AppConfig.useMockData && token != null) {
-                      try {
-                        await appState.profileApi.createPaymentMethod(
-                          token: token,
-                          type: 'YAPE',
-                          label: 'Yape / Plin',
-                          isDefault: true,
-                        );
-                      } catch (_) {}
-                    }
-                  },
+                  onTap: () => Navigator.of(ctx).pop(),
                 ),
                 const SizedBox(height: 8),
                 ListTile(
@@ -629,20 +587,7 @@ class UserProfileScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                     side: const BorderSide(color: Color(0x1F202D33)),
                   ),
-                  onTap: () async {
-                    Navigator.of(ctx).pop();
-                    final token = appState.authToken;
-                    if (!AppConfig.useMockData && token != null) {
-                      try {
-                        await appState.profileApi.createPaymentMethod(
-                          token: token,
-                          type: 'YAPE',
-                          label: 'Yape / Plin',
-                          isDefault: true,
-                        );
-                      } catch (_) {}
-                    }
-                  },
+                  onTap: () => Navigator.of(ctx).pop(),
                 ),
               ],
             ),

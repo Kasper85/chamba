@@ -146,7 +146,7 @@ class JobRequest {
     this.isSos = false,
     this.sosExpiresAt,
     this.urgencyMultiplier = 1.0,
-    this.securityPin = '4829',
+    this.securityPin = '',
     this.isPinVerified = false,
     this.escrowStatus = EscrowStatus.pendingDeposit,
     this.beforePhotoTag,
@@ -244,7 +244,7 @@ class JobRequest {
       clientId: json['clientId'] as String? ?? '',
       clientName: json['clientName'] as String? ??
           (json['client'] is Map ? json['client']['fullName']?.toString() ?? 'Cliente' : 'Cliente'),
-      confirmationCode: json['confirmationCode'] as String? ?? 'CH-1234',
+      confirmationCode: json['confirmationCode'] as String? ?? (json['securityPin'] as String? ?? ''),
       bids: json['bids'] is List
           ? (json['bids'] as List)
               .map((b) => Bid.fromJson(b as Map<String, dynamic>))
@@ -262,7 +262,7 @@ class JobRequest {
           ? DateTime.tryParse(json['sosExpiresAt'].toString())
           : null,
       urgencyMultiplier: (json['urgencyMultiplier'] as num?)?.toDouble() ?? 1.0,
-      securityPin: json['securityPin'] as String? ?? '4829',
+      securityPin: json['securityPin'] as String? ?? '',
       isPinVerified: json['isPinVerified'] as bool? ?? false,
       escrowStatus: json['escrowStatus'] != null
           ? EscrowStatus.values.firstWhere(

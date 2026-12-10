@@ -81,6 +81,11 @@ void main() {
       await tester.tap(releaseButton);
       await tester.pumpAndSettle();
 
+      // L3: Confirmar diálogo "¿Seguro? No se podrá deshacer."
+      expect(find.text('¿Seguro? No se podrá deshacer.'), findsOneWidget);
+      await tester.tap(find.text('Sí, liberar pago'));
+      await tester.pumpAndSettle();
+
       final updatedJob = appState.jobs.firstWhere((j) => j.id == testJobForConfirmation.id);
       expect(updatedJob.status, JobStatus.completed);
     },
