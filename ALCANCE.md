@@ -138,10 +138,10 @@ La foto sirve para que **la IA detecte el problema**.
 - [x] El chat solo es local: marcarlo como **"Próximamente"**, sin simular envíos.
 
 ## L12 — Revisión general y entrega
-- [ ] `flutter analyze`, `flutter test`, build y pruebas del backend.
+- [x] `flutter analyze`, `flutter test`, build y pruebas del backend.
 - [ ] APK con `--dart-define=USE_MOCKS=false --dart-define=API_BASE_URL=<URL de Render>`. Si no tienes la URL, **no la inventes**: deja el comando y pídela.
-- [ ] Informe final en el registro: qué quedó, qué no se pudo verificar, **qué debe hacer el compañero** (redesplegar, variables) y pasos de prueba para el dueño, loop por loop.
-- [ ] Mencionar que el APK nuevo necesita el backend nuevo, y que en el plan gratis de Render la liberación automática puede retrasarse si el servidor está dormido.
+- [x] Informe final en el registro: qué quedó, qué no se pudo verificar, **qué debe hacer el compañero** (redesplegar, variables) y pasos de prueba para el dueño, loop por loop.
+- [x] Mencionar que el APK nuevo necesita el backend nuevo, y que en el plan gratis de Render la liberación automática puede retrasarse si el servidor está dormido.
 
 ## Fuera de alcance
 - Perfiles de cliente y chambeador (salvo lo de L11): se verán más adelante.
