@@ -178,9 +178,9 @@ export class FinanceService {
     workerUserId: string,
     jobRequestId: string,
     releaseAmount?: number,
+    externalTx?: Prisma.TransactionClient,
   ) {
-    return this.prisma.$transaction(
-      async (tx) => {
+    const runInTx = async (tx: Prisma.TransactionClient) => {
         // 1. Obtener billeteras de cliente, técnico y tesorería institucional
         const clientWallet = await this.getOrCreateWallet(clientId, tx);
         const workerWallet = await this.getOrCreateWallet(workerUserId, tx);
@@ -292,11 +292,15 @@ export class FinanceService {
           workerUserId,
           workerNewAvailableBalance: workerAvailableBalance,
         };
-      },
-      {
-        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-      },
-    );
+    };
+
+    if (externalTx) {
+      return runInTx(externalTx);
+    }
+
+    return this.prisma.$transaction(runInTx, {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    });
   }
 
   /**

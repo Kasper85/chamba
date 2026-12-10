@@ -733,6 +733,16 @@ export class JobsService {
       throw new NotFoundException(`Solicitud ${jobId} no encontrada`);
     }
 
+    // L3: Idempotencia si el cliente confirma dos veces una chamba ya COMPLETADA y liberada
+    if (dto.phase === JobStatus.COMPLETADA && job.status === JobStatus.COMPLETADA) {
+      const alreadyReleased = await this.prisma.ledgerEntry.findFirst({
+        where: { jobRequestId: jobId, type: 'RELEASE_ESCROW' },
+      });
+      if (alreadyReleased) {
+        return job;
+      }
+    }
+
     // Validar transición según la máquina de estados
     JobStateMachine.assertCanTransition(
       job.status as unknown as JobStatus,
@@ -823,15 +833,53 @@ export class JobsService {
       updateData.confirmedAt = new Date();
     }
 
-    const updatedJob = await this.prisma.jobRequest.update({
-      where: { id: jobId },
-      data: updateData,
-      include: {
-        bids: true,
-        worker: true,
-        client: true,
-      },
-    });
+    let updatedJob: any;
+    if (dto.phase === JobStatus.COMPLETADA) {
+      const workerUserId = job.worker?.userId;
+      if (!workerUserId) {
+        throw new BadRequestException('No se encontró el técnico asignado para liberar el pago.');
+      }
+
+      updatedJob = await this.prisma.$transaction(
+        async (tx) => {
+          if (this.financeService) {
+            const alreadyReleased = await tx.ledgerEntry.findFirst({
+              where: { jobRequestId: jobId, type: 'RELEASE_ESCROW' },
+            });
+            if (!alreadyReleased) {
+              await this.financeService.releaseEscrow(
+                job.clientId,
+                workerUserId,
+                jobId,
+                Number(job.agreedPrice ?? job.budget),
+                tx,
+              );
+            }
+          }
+
+          return tx.jobRequest.update({
+            where: { id: jobId },
+            data: updateData,
+            include: {
+              bids: true,
+              worker: true,
+              client: true,
+            },
+          });
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } else {
+      updatedJob = await this.prisma.jobRequest.update({
+        where: { id: jobId },
+        data: updateData,
+        include: {
+          bids: true,
+          worker: true,
+          client: true,
+        },
+      });
+    }
 
     if (this.eventsGateway?.server) {
       const room = `job:${jobId}`;

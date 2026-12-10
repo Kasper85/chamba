@@ -673,11 +673,15 @@ describe('JobsService (Unit Tests)', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('debe permitir al cliente confirmar y pasar a COMPLETADA', async () => {
+    it('debe permitir al cliente confirmar y liberar el pago en la misma transacción (L3)', async () => {
       mockPrismaService.jobRequest.findUnique.mockResolvedValue({
         ...baseJob,
         status: JobStatus.POR_CONFIRMAR,
+        budget: 100.0,
+        agreedPrice: 100.0,
       });
+      mockPrismaService.ledgerEntry.findFirst.mockResolvedValueOnce(null);
+      mockFinanceService.releaseEscrow.mockResolvedValue({ success: true });
       mockPrismaService.jobRequest.update.mockResolvedValue({
         ...baseJob,
         status: JobStatus.COMPLETADA,
@@ -688,6 +692,13 @@ describe('JobsService (Unit Tests)', () => {
       });
 
       expect(result.status).toBe(JobStatus.COMPLETADA);
+      expect(mockFinanceService.releaseEscrow).toHaveBeenCalledWith(
+        'client-1',
+        'worker-user-1',
+        'job-phase-1',
+        100.0,
+        mockPrismaService,
+      );
       expect(mockPrismaService.jobRequest.update).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -696,6 +707,39 @@ describe('JobsService (Unit Tests)', () => {
           }),
         }),
       );
+    });
+
+    it('si releaseEscrow falla, la chamba NO queda COMPLETADA (L3)', async () => {
+      mockPrismaService.jobRequest.findUnique.mockResolvedValue({
+        ...baseJob,
+        status: JobStatus.POR_CONFIRMAR,
+        budget: 100.0,
+      });
+      mockPrismaService.ledgerEntry.findFirst.mockResolvedValueOnce(null);
+      mockFinanceService.releaseEscrow.mockRejectedValueOnce(new Error('Fallo de ledger'));
+
+      await expect(
+        service.updatePhase('client-1', 'job-phase-1', {
+          phase: JobStatus.COMPLETADA,
+        }),
+      ).rejects.toThrow('Fallo de ledger');
+      expect(mockPrismaService.jobRequest.update).not.toHaveBeenCalled();
+    });
+
+    it('confirmar dos veces una chamba ya COMPLETADA y liberada es idempotente y no duplica asientos (L3)', async () => {
+      mockPrismaService.jobRequest.findUnique.mockResolvedValue({
+        ...baseJob,
+        status: JobStatus.COMPLETADA,
+      });
+      mockPrismaService.ledgerEntry.findFirst.mockResolvedValueOnce({ id: 'rel-1', type: 'RELEASE_ESCROW' });
+
+      const result = await service.updatePhase('client-1', 'job-phase-1', {
+        phase: JobStatus.COMPLETADA,
+      });
+
+      expect(result.status).toBe(JobStatus.COMPLETADA);
+      expect(mockFinanceService.releaseEscrow).not.toHaveBeenCalled();
+      expect(mockPrismaService.jobRequest.update).not.toHaveBeenCalled();
     });
   });
 

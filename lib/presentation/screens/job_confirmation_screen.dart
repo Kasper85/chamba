@@ -86,6 +86,29 @@ class _JobConfirmationScreenState extends State<JobConfirmationScreen> {
   }
 
   Future<void> _handleReleasePayment() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Seguro? No se podrá deshacer.'),
+        content: const Text(
+          'Al confirmar tu conformidad, el pago retenido en garantía se liberará definitivamente al especialista.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Sí, liberar pago', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
     setState(() => _isProcessing = true);
     final success = await widget.appState.advanceJobPhase(
       jobId: _job.id,

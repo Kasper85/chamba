@@ -44,11 +44,11 @@ Las referencias `archivo:línea` son de `main` en `6dfe19e`; compruébalas antes
 **Hoy:** confirmar solo marca `COMPLETADA` (`jobs.service.ts:608`); el dinero únicamente se libera en el cron (`:704`), que ya no ve esa chamba. La app dice "Pago liberado".
 
 **Criterios:**
-- [ ] Confirmar libera el pago (con 8 % de comisión) en la misma transacción; si falla, la chamba no queda `COMPLETADA`.
-- [ ] Antes de liberar: diálogo **"¿Seguro? No se podrá deshacer."**
-- [ ] Confirmar dos veces, o confirmar y que luego corra el cron, no duplica asientos.
-- [ ] El chambeador ve el ingreso en su billetera.
-- [ ] Anotar en el registro que las chambas ya completadas sin pago quedan retenidas (no tocar la base).
+- [x] Confirmar libera el pago (con 8 % de comisión) en la misma transacción; si falla, la chamba no queda `COMPLETADA`.
+- [x] Antes de liberar: diálogo **"¿Seguro? No se podrá deshacer."**
+- [x] Confirmar dos veces, o confirmar y que luego corra el cron, no duplica asientos.
+- [x] El chambeador ve el ingreso en su billetera.
+- [x] Anotar en el registro que las chambas ya completadas sin pago quedan retenidas (no tocar la base).
 
 ## L4 — Reportar un problema (app + backend)
 **Hoy:** `job_confirmation_screen.dart` (`_handleReportProblem`) solo cambia la fase; no crea ninguna disputa.
