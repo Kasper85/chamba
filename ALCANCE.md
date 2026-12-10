@@ -108,9 +108,9 @@ Encontradas leyendo el código; ninguna prueba actual las cubre.
 La foto sirve para que **la IA detecte el problema**.
 
 **Criterios:**
-- [ ] Guardar el borrador antes de abrir la cámara.
-- [ ] Recuperar la foto, volver al formulario SOS con lo escrito y continuar el análisis.
-- [ ] Registrar los pasos de prueba con "No mantener actividades" activado.
+- [x] Guardar el borrador antes de abrir la cámara.
+- [x] Recuperar la foto, volver al formulario SOS con lo escrito y continuar el análisis.
+- [x] Registrar los pasos de prueba con "No mantener actividades" activado.
 
 ## L9 — Foto de galería: "No se pudo subir la foto" (app + backend + configuración)
 **Causa probable (sin confirmar):** faltan las variables `R2_*` en Render y `storage.service.ts:25-32` firma URLs con credenciales falsas.

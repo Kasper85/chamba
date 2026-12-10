@@ -18,12 +18,18 @@ class PostJobScreen extends StatefulWidget {
   final AppState appState;
   final JobCategory? initialCategory;
   final bool isSosInitial;
+  final Uint8List? initialLostImageBytes;
+  final String? initialLostImageName;
+  final Future<LostDataResponse> Function()? retrieveLostDataFn;
 
   const PostJobScreen({
     super.key,
     required this.appState,
     this.initialCategory,
     this.isSosInitial = false,
+    this.initialLostImageBytes,
+    this.initialLostImageName,
+    this.retrieveLostDataFn,
   });
 
   @override
@@ -76,23 +82,96 @@ class _PostJobScreenState extends State<PostJobScreen> {
     _restoreOfflineDraft();
   }
 
+  Future<void> _saveDraft({bool pendingCameraRecovery = false}) async {
+    await widget.appState.localCache.saveJobDraft({
+      'title': _titleController.text.trim(),
+      'description': _descriptionController.text.trim(),
+      'budget': _proposedBudget,
+      'district': _districtController.text.trim(),
+      'address': _addressController.text.trim(),
+      'reference': _referenceController.text.trim(),
+      'categoryId': _selectedCategory.id,
+      'isSos': _isSos,
+      'urgency': _selectedUrgency,
+      'pendingCameraRecovery': pendingCameraRecovery,
+    });
+  }
+
   Future<void> _restoreOfflineDraft() async {
     final draft = await widget.appState.localCache.loadJobDraft();
-    if (!mounted || draft == null) return;
-    setState(() {
-      final savedTitle = draft['title'] as String?;
-      final savedDesc = draft['description'] as String?;
-      final savedBudget = (draft['budget'] as num?)?.toDouble();
-      if (savedTitle != null && savedTitle.isNotEmpty) {
-        _titleController.text = savedTitle;
+    Uint8List? lostBytes = widget.initialLostImageBytes;
+    String lostName = widget.initialLostImageName ?? 'sos_camera_recovered.jpg';
+
+    if (lostBytes == null && (draft?['pendingCameraRecovery'] == true)) {
+      try {
+        final lost = await (widget.retrieveLostDataFn ??
+            () => ImagePicker().retrieveLostData())();
+        if (lost.file != null) {
+          lostBytes = await lost.file!.readAsBytes();
+          lostName = lost.file!.name;
+        }
+      } catch (_) {
+        // Ignorar en plataformas sin retrieveLostData (tests/web)
       }
-      if (savedDesc != null && savedDesc.isNotEmpty) {
-        _descriptionController.text = savedDesc;
-      }
-      if (savedBudget != null && savedBudget >= 20.0) {
-        _proposedBudget = savedBudget;
-      }
-    });
+    }
+
+    if (!mounted) return;
+    if (draft != null) {
+      setState(() {
+        final savedTitle = draft['title'] as String?;
+        final savedDesc = draft['description'] as String?;
+        final savedBudget = (draft['budget'] as num?)?.toDouble();
+        final savedDistrict = draft['district'] as String?;
+        final savedAddress = draft['address'] as String?;
+        final savedReference = draft['reference'] as String?;
+        final savedCategoryId = draft['categoryId'] as String?;
+        final savedIsSos = draft['isSos'] as bool?;
+        final savedUrgency = draft['urgency'] as String?;
+
+        if (savedTitle != null && savedTitle.isNotEmpty) {
+          _titleController.text = savedTitle;
+        }
+        if (savedDesc != null && savedDesc.isNotEmpty) {
+          _descriptionController.text = savedDesc;
+        }
+        if (savedBudget != null && savedBudget >= 20.0) {
+          _proposedBudget = savedBudget;
+        }
+        if (savedDistrict != null && savedDistrict.isNotEmpty) {
+          _districtController.text = savedDistrict;
+        }
+        if (savedAddress != null && savedAddress.isNotEmpty) {
+          _addressController.text = savedAddress;
+        }
+        if (savedReference != null && savedReference.isNotEmpty) {
+          _referenceController.text = savedReference;
+        }
+        if (savedCategoryId != null) {
+          _selectedCategory = JobCategory.defaultCategories.firstWhere(
+            (c) => c.id == savedCategoryId,
+            orElse: () => _selectedCategory,
+          );
+        }
+        if (savedIsSos != null) {
+          _isSos = savedIsSos;
+        }
+        if (savedUrgency != null && _urgencyOptions.contains(savedUrgency)) {
+          _selectedUrgency = savedUrgency;
+        }
+      });
+    }
+
+    if (lostBytes != null) {
+      await _saveDraft(pendingCameraRecovery: false);
+      final bytesToAnalyze = lostBytes;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _executeRealAiDiagnosticFlow(bytesToAnalyze, lostName);
+        }
+      });
+    } else if (draft?['pendingCameraRecovery'] == true) {
+      await _saveDraft(pendingCameraRecovery: false);
+    }
   }
 
   void _toggleSos(bool val) {
@@ -133,6 +212,10 @@ class _PostJobScreenState extends State<PostJobScreen> {
   }
 
   Future<void> _pickImageAndDiagnose(ImageSource source) async {
+    // L8: Guardar el borrador completo ANTES de abrir la cámara/galería
+    // por si Android destruye la Activity ("No mantener actividades").
+    await _saveDraft(pendingCameraRecovery: source == ImageSource.camera);
+
     final picker = ImagePicker();
     try {
       final picked = await picker.pickImage(
@@ -141,11 +224,13 @@ class _PostJobScreenState extends State<PostJobScreen> {
         maxHeight: 1600,
         imageQuality: 85,
       );
+      await _saveDraft(pendingCameraRecovery: false);
       if (picked == null) return;
 
       final bytes = await picked.readAsBytes();
       await _executeRealAiDiagnosticFlow(bytes, picked.name);
     } catch (_) {
+      await _saveDraft(pendingCameraRecovery: false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
