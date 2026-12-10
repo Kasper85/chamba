@@ -116,11 +116,11 @@ La foto sirve para que **la IA detecte el problema**.
 **Causa probable (sin confirmar):** faltan las variables `R2_*` en Render y `storage.service.ts:25-32` firma URLs con credenciales falsas.
 
 **Criterios:**
-- [ ] Sin `R2_*`, el backend responde un error claro en vez de firmar una URL falsa.
-- [ ] La app codifica el nombre del archivo y envía el tipo MIME real.
-- [ ] El mensaje explica qué falló y deja seguir llenando la solicitud.
-- [ ] Sin `GEMINI_API_KEY` la IA usa un respaldo que **no mira la foto**: la app debe decirlo, no presentarlo como diagnóstico real.
-- [ ] En el registro, lista de variables que el compañero debe cargar en Render y si el bucket necesita CORS.
+- [x] Sin `R2_*`, el backend responde un error claro en vez de firmar una URL falsa.
+- [x] La app codifica el nombre del archivo y envía el tipo MIME real.
+- [x] El mensaje explica qué falló y deja seguir llenando la solicitud.
+- [x] Sin `GEMINI_API_KEY` la IA usa un respaldo que **no mira la foto**: la app debe decirlo, no presentarlo como diagnóstico real.
+- [x] En el registro, lista de variables que el compañero debe cargar en Render y si el bucket necesita CORS.
 
 ## L10 — Nota de voz real (app)
 **Hoy:** un temporizador simula la grabación y se inventa una transcripción (`send_bid_screen.dart:88-149, 206-230`). El backend ya acepta `voiceNoteUrl` y subir audio.

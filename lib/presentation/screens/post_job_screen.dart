@@ -286,19 +286,23 @@ class _PostJobScreenState extends State<PostJobScreen> {
           content: Text(
             result.isAiGenerated
                 ? '✨ ${result.badgeLabel} completado con éxito'
-                : 'ℹ️ ${result.badgeLabel} aplicado',
+                : '⚠️ Sugerencia automática sin IA: no se analizó la foto (IA no configurada). Puedes editar los datos.',
           ),
           backgroundColor: result.isAiGenerated ? const Color(0xFF4F46E5) : const Color(0xFFD97706),
           behavior: SnackBarBehavior.floating,
         ),
       );
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         Navigator.of(context, rootNavigator: true).pop();
+        final detail = e.toString().replaceFirst('ApiException: ', '').replaceFirst('Exception: ', '').trim();
+        final msg = detail.isNotEmpty
+            ? '$detail Puedes continuar llenando tu solicitud manualmente.'
+            : 'No se pudo subir la foto. Puedes continuar llenando tu solicitud manualmente.';
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('No se pudo subir la foto'),
-            backgroundColor: Color(0xFFDC2626),
+          SnackBar(
+            content: Text(msg),
+            backgroundColor: const Color(0xFFDC2626),
             behavior: SnackBarBehavior.floating,
           ),
         );

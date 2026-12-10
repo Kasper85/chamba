@@ -147,26 +147,31 @@ class JobsState extends ChangeNotifier {
     required String? token,
     String? prompt,
   }) async {
+    final mimeType = StorageApiService.inferMimeType(filename);
     PresignedUploadData presigned;
     try {
       presigned = await _storageApi.getPresignedUploadUrl(
         filename: filename,
-        contentType: 'image/jpeg',
+        contentType: mimeType,
         folder: 'diagnostics',
         token: token,
       );
+    } on ApiException {
+      rethrow;
     } catch (_) {
-      throw const ApiException('No se pudo subir la foto');
+      throw const ApiException('No se pudo obtener autorización del servidor para subir la foto.');
     }
 
     final uploadSuccess = await _storageApi.uploadFileToPresignedUrl(
       uploadUrl: presigned.uploadUrl,
       bytes: imageBytes,
-      contentType: presigned.contentType,
+      contentType: presigned.contentType.isNotEmpty ? presigned.contentType : mimeType,
     );
 
     if (!uploadSuccess) {
-      throw const ApiException('No se pudo subir la foto');
+      throw const ApiException(
+        'No se pudo subir la foto al almacenamiento en la nube. Puedes seguir llenando tu solicitud.',
+      );
     }
 
     return _aiApi.diagnose(
