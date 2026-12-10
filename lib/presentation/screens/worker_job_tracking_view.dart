@@ -5,6 +5,7 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/chamba_button.dart';
 import '../../core/widgets/chamba_badge.dart';
 import '../../data/models/job_request.dart';
+import '../../data/services/api_client.dart';
 import '../state/app_state.dart';
 import '../widgets/chamba_interactive_map.dart';
 import 'chat_screen.dart';
@@ -79,10 +80,20 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
     }
   }
 
-  void _submitPinVerification() {
-    final validPin = _job.securityPin.trim().isNotEmpty ? _job.securityPin.trim() : _job.confirmationCode.trim();
-    if (_pinInput.trim() == validPin) {
+  Future<void> _submitPinVerification() async {
+    if (_isLoading) return;
+    setState(() {
+      _isLoading = true;
+      _pinError = null;
+    });
+    try {
+      await widget.appState.verifyJobPin(
+        jobId: _job.id,
+        pin: _pinInput.trim(),
+      );
+      if (!mounted) return;
       setState(() {
+        _job = _job.copyWith(isPinVerified: true);
         _pinError = null;
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -92,11 +103,20 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
           behavior: SnackBarBehavior.floating,
         ),
       );
-    } else {
+    } on ApiException catch (e) {
+      if (!mounted) return;
       setState(() {
-        _pinError = 'PIN incorrecto. Pídele al cliente el código de su pantalla.';
+        _pinError = e.message;
         _pinInput = '';
       });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _pinError = 'No se pudo validar el PIN: $e';
+        _pinInput = '';
+      });
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -559,7 +579,7 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
         );
 
       case JobStatus.onSite:
-        final isPinValid = _job.isPinVerified || _pinInput.length == 4 && _pinError == null;
+        final isPinValid = _job.isPinVerified;
         return Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(

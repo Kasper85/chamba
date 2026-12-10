@@ -167,6 +167,28 @@ class JobsApiService {
     return JobRequest.fromJson(data);
   }
 
+  /// Valida el PIN presencial de 4 dígitos en el servidor (L2).
+  Future<bool> verifyPin({
+    required String jobId,
+    required String pin,
+    String? token,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/jobs/$jobId/verify-pin',
+      body: {'pin': pin},
+      token: token,
+    );
+
+    if (!response.isSuccess) {
+      final errorMsg = response.data is Map
+          ? (response.data['message']?.toString() ?? 'PIN incorrecto')
+          : 'PIN incorrecto';
+      throw ApiException(errorMsg, response.statusCode, response.data);
+    }
+
+    return true;
+  }
+
   /// Actualiza la fase de una chamba (PUT /api/v1/jobs/:id/phase) con validaciones de rol y máquina de estados.
   Future<JobRequest> updatePhase({
     required String jobId,

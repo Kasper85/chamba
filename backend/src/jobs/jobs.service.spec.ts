@@ -389,6 +389,109 @@ describe('JobsService (Unit Tests)', () => {
     });
   });
 
+  describe('verifyPin (L2 — Validación de PIN en servidor y bloqueo 5 intentos / 5 min)', () => {
+    const jobWithPin = {
+      id: 'job-pin-1',
+      clientId: 'client-1',
+      workerId: 'wp-1',
+      status: JobStatus.EN_SITIO,
+      securityPin: '7391',
+      isPinVerified: false,
+      pinAttempts: 0,
+      pinLockedUntil: null,
+      worker: { id: 'wp-1', userId: 'worker-user-1' },
+    };
+
+    it('debe validar el PIN correcto para el chambeador asignado y limpiar intentos', async () => {
+      mockPrismaService.jobRequest.findUnique.mockResolvedValue(jobWithPin);
+      mockPrismaService.jobRequest.update.mockResolvedValue({ ...jobWithPin, isPinVerified: true });
+
+      const res = await service.verifyPin('worker-user-1', 'job-pin-1', '7391');
+
+      expect(res.verified).toBe(true);
+      expect(mockPrismaService.jobRequest.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'job-pin-1' },
+          data: {
+            isPinVerified: true,
+            pinAttempts: 0,
+            pinLockedUntil: null,
+          },
+        }),
+      );
+    });
+
+    it('debe incrementar pinAttempts y devolver PIN_INCORRECTO si el PIN es incorrecto', async () => {
+      mockPrismaService.jobRequest.findUnique.mockResolvedValue({ ...jobWithPin, pinAttempts: 2 });
+
+      try {
+        await service.verifyPin('worker-user-1', 'job-pin-1', '0000');
+        expect.unreachable('Debió lanzar BadRequestException');
+      } catch (err: any) {
+        expect(err).toBeInstanceOf(BadRequestException);
+        const resp = err.getResponse();
+        expect(resp.code).toBe('PIN_INCORRECTO');
+        expect(resp.remainingAttempts).toBe(2);
+      }
+
+      expect(mockPrismaService.jobRequest.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'job-pin-1' },
+          data: { pinAttempts: 3 },
+        }),
+      );
+    });
+
+    it('debe bloquear por 5 minutos al 5to intento fallido (PIN_BLOQUEADO)', async () => {
+      mockPrismaService.jobRequest.findUnique.mockResolvedValue({ ...jobWithPin, pinAttempts: 4 });
+
+      try {
+        await service.verifyPin('worker-user-1', 'job-pin-1', '0000');
+        expect.unreachable('Debió lanzar BadRequestException');
+      } catch (err: any) {
+        expect(err).toBeInstanceOf(BadRequestException);
+        const resp = err.getResponse();
+        expect(resp.code).toBe('PIN_BLOQUEADO');
+        expect(resp.attempts).toBe(5);
+      }
+
+      expect(mockPrismaService.jobRequest.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'job-pin-1' },
+          data: expect.objectContaining({
+            pinAttempts: 5,
+            pinLockedUntil: expect.any(Date),
+          }),
+        }),
+      );
+    });
+
+    it('debe rechazar con PIN_BLOQUEADO si el trabajo ya está bloqueado incluso con PIN correcto', async () => {
+      mockPrismaService.jobRequest.findUnique.mockResolvedValue({
+        ...jobWithPin,
+        pinAttempts: 5,
+        pinLockedUntil: new Date(Date.now() + 3 * 60 * 1000),
+      });
+
+      try {
+        await service.verifyPin('worker-user-1', 'job-pin-1', '7391');
+        expect.unreachable('Debió lanzar BadRequestException');
+      } catch (err: any) {
+        expect(err).toBeInstanceOf(BadRequestException);
+        expect(err.getResponse().code).toBe('PIN_BLOQUEADO');
+      }
+    });
+
+    it('debe rechazar con 403 Forbidden si quien valida NO es el técnico asignado', async () => {
+      mockPrismaService.jobRequest.findUnique.mockResolvedValue(jobWithPin);
+      mockPrismaService.workerProfile.findUnique.mockResolvedValue({ id: 'wp-other', userId: 'other-worker' });
+
+      await expect(
+        service.verifyPin('other-worker', 'job-pin-1', '7391'),
+      ).rejects.toThrow(ForbiddenException);
+    });
+  });
+
   describe('updatePhase', () => {
     const baseJob = {
       id: 'job-phase-1',

@@ -169,7 +169,7 @@ export class JobsService {
           ]
         : [{ status: { in: [JobStatus.BUSCANDO, JobStatus.NEGOCIANDO] } }];
 
-      return this.prisma.jobRequest.findMany({
+      const jobs = await this.prisma.jobRequest.findMany({
         where: query.status
           ? { status: query.status }
           : { OR: workerFilter },
@@ -199,10 +199,14 @@ export class JobsService {
         },
         orderBy: { createdAt: 'desc' },
       });
+      return jobs.map((j) => ({
+        ...j,
+        securityPin: j.clientId === userId ? j.securityPin : null,
+      }));
     }
 
     // Consulta general por defecto
-    return this.prisma.jobRequest.findMany({
+    const jobs = await this.prisma.jobRequest.findMany({
       where: query.status ? { status: query.status } : {},
       include: {
         client: {
@@ -216,6 +220,10 @@ export class JobsService {
       },
       orderBy: { createdAt: 'desc' },
     });
+    return jobs.map((j) => ({
+      ...j,
+      securityPin: j.clientId === userId ? j.securityPin : null,
+    }));
   }
 
   /**
@@ -614,6 +622,103 @@ export class JobsService {
   }
 
   /**
+   * Valida el PIN presencial de 4 dígitos para el técnico asignado (L2).
+   * - Solo el chambeador asignado puede validar.
+   * - 5 intentos fallidos consecutivos bloquean por 5 minutos (persistido en BD).
+   */
+  async verifyPin(userId: string, jobId: string, pin: string) {
+    const job = await this.prisma.jobRequest.findUnique({
+      where: { id: jobId },
+      include: { worker: true },
+    });
+
+    if (!job) {
+      throw new NotFoundException(`Solicitud ${jobId} no encontrada`);
+    }
+
+    let isAssignedWorker = job.worker?.userId === userId || job.workerId === userId;
+    if (!isAssignedWorker) {
+      const profile = await this.prisma.workerProfile.findUnique({ where: { userId } });
+      if (profile && profile.id === job.workerId) {
+        isAssignedWorker = true;
+      }
+    }
+
+    if (!isAssignedWorker) {
+      throw new ForbiddenException('Solo el chambeador asignado puede validar el PIN de esta chamba');
+    }
+
+    await this.assertAndRecordPinAttempt(job, pin);
+
+    await this.prisma.jobRequest.update({
+      where: { id: jobId },
+      data: {
+        isPinVerified: true,
+        pinAttempts: 0,
+        pinLockedUntil: null,
+      },
+    });
+
+    return {
+      verified: true,
+      isPinVerified: true,
+    };
+  }
+
+  private async assertAndRecordPinAttempt(
+    job: {
+      id: string;
+      securityPin: string | null;
+      pinAttempts?: number | null;
+      pinLockedUntil?: Date | null;
+    },
+    pin?: string,
+  ) {
+    const now = new Date();
+    if (job.pinLockedUntil && new Date(job.pinLockedUntil) > now) {
+      const remainingSeconds = Math.ceil((new Date(job.pinLockedUntil).getTime() - now.getTime()) / 1000);
+      throw new BadRequestException({
+        code: 'PIN_BLOQUEADO',
+        message: `Demasiados intentos fallidos. Espera ${Math.ceil(remainingSeconds / 60)} minuto(s) para volver a intentar.`,
+        lockedUntil: new Date(job.pinLockedUntil).toISOString(),
+        remainingSeconds,
+      });
+    }
+
+    if (!pin || !job.securityPin || pin.trim() !== job.securityPin) {
+      const nextAttempts = (job.pinAttempts ?? 0) + 1;
+      if (nextAttempts >= 5) {
+        const lockedUntil = new Date(now.getTime() + 5 * 60 * 1000);
+        await this.prisma.jobRequest.update({
+          where: { id: job.id },
+          data: {
+            pinAttempts: nextAttempts,
+            pinLockedUntil: lockedUntil,
+          },
+        });
+        throw new BadRequestException({
+          code: 'PIN_BLOQUEADO',
+          message: 'Superaste los 5 intentos fallidos. Espera 5 minutos antes de volver a intentar.',
+          attempts: nextAttempts,
+          lockedUntil: lockedUntil.toISOString(),
+        });
+      }
+
+      await this.prisma.jobRequest.update({
+        where: { id: job.id },
+        data: {
+          pinAttempts: nextAttempts,
+        },
+      });
+      throw new BadRequestException({
+        code: 'PIN_INCORRECTO',
+        message: `PIN de seguridad incorrecto. Te quedan ${5 - nextAttempts} intento(s).`,
+        remainingAttempts: 5 - nextAttempts,
+      });
+    }
+  }
+
+  /**
    * Actualiza la fase de una chamba con validaciones de rol y máquina de estados (ALCANCE.md §8 L4)
    */
   async updatePhase(userId: string, jobId: string, dto: UpdateJobPhaseDto) {
@@ -696,13 +801,13 @@ export class JobsService {
     };
 
     if (dto.phase === JobStatus.EN_EJECUCION) {
-      if (!dto.pin || dto.pin.trim() !== job.securityPin) {
-        throw new BadRequestException('PIN de seguridad incorrecto. Solicita el código de 4 dígitos al cliente.');
-      }
+      await this.assertAndRecordPinAttempt(job, dto.pin);
       if (!dto.photoBefore || dto.photoBefore.trim() === '') {
         throw new BadRequestException('La foto del antes es obligatoria para iniciar la ejecución del trabajo.');
       }
       updateData.isPinVerified = true;
+      updateData.pinAttempts = 0;
+      updateData.pinLockedUntil = null;
       updateData.beforePhotoUrl = dto.photoBefore;
     }
 

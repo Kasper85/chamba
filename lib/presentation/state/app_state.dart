@@ -570,6 +570,16 @@ class AppState extends ChangeNotifier {
         paymentMethod: paymentMethod,
       );
 
+  Future<bool> verifyJobPin({
+    required String jobId,
+    required String pin,
+  }) =>
+      jobsState.verifyJobPin(
+        jobId: jobId,
+        pin: pin,
+        token: authState.authToken,
+      );
+
   void confirmArrival(String jobId) => jobsState.confirmArrival(
         jobId,
         onNotification: chatState.addNotification,

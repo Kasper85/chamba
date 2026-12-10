@@ -918,6 +918,36 @@ class JobsState extends ChangeNotifier {
     return updatedJob;
   }
 
+  Future<bool> verifyJobPin({
+    required String jobId,
+    required String pin,
+    required String? token,
+  }) async {
+    final jobIndex = _jobs.indexWhere((j) => j.id == jobId);
+
+    if (!_useMockData && token != null) {
+      await _jobsApi.verifyPin(jobId: jobId, pin: pin, token: token);
+      if (jobIndex != -1) {
+        _jobs[jobIndex] = _jobs[jobIndex].copyWith(isPinVerified: true);
+        notifyListeners();
+      }
+      return true;
+    }
+
+    // Modo demo / mock
+    if (jobIndex == -1) return false;
+    final job = _jobs[jobIndex];
+    final validPin = job.securityPin.trim().isNotEmpty
+        ? job.securityPin.trim()
+        : job.confirmationCode.trim();
+    if (pin.trim() == validPin) {
+      _jobs[jobIndex] = job.copyWith(isPinVerified: true);
+      notifyListeners();
+      return true;
+    }
+    throw const ApiException('PIN incorrecto. Pídele al cliente el código de su pantalla.', 400);
+  }
+
   void confirmArrival(
     String jobId, {
     required void Function(AppNotification) onNotification,

@@ -16,6 +16,7 @@ import { CreateJobDto } from './dto/create-job.dto.js';
 import { CreateBidDto } from './dto/create-bid.dto.js';
 import { CounterBidDto } from './dto/counter-bid.dto.js';
 import { AcceptBidDto } from './dto/accept-bid.dto.js';
+import { VerifyPinDto } from './dto/verify-pin.dto.js';
 import { FindJobsDto } from './dto/find-jobs.dto.js';
 import { UpdateJobPhaseDto } from './dto/update-job-phase.dto.js';
 import { CancelJobDto } from './dto/cancel-job.dto.js';
@@ -119,6 +120,24 @@ export class JobsController {
     @Body() dto?: AcceptBidDto,
   ) {
     return this.jobsService.acceptBid(user.id, id, bidId, dto?.paymentMethod);
+  }
+
+  @Post(':id/verify-pin')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Validar PIN de seguridad de 4 dígitos en el servidor (L2)',
+    description: 'Solo el chambeador asignado puede validar el PIN. Tras 5 intentos fallidos bloquea por 5 minutos.',
+  })
+  @ApiResponse({ status: 200, description: 'PIN validado correctamente' })
+  @ApiResponse({ status: 400, description: 'PIN incorrecto o bloqueado temporalmente' })
+  @ApiResponse({ status: 403, description: 'Solo el chambeador asignado puede validar el PIN' })
+  async verifyPin(
+    @CurrentUser() user: { id: string },
+    @Param('id') id: string,
+    @Body() dto: VerifyPinDto,
+  ) {
+    return this.jobsService.verifyPin(user.id, id, dto.pin);
   }
 
   @Put(':id/phase')

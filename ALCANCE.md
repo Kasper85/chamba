@@ -35,10 +35,10 @@ Las referencias `archivo:línea` son de `main` en `6dfe19e`; compruébalas antes
 **Hoy:** el servidor oculta el PIN al técnico (`jobs.service.ts:307`), la app rellena el vacío con `4829` (`job_request.dart:149, 265`) y compara en el teléfono (`worker_job_tracking_view.dart:68, 82-99`). El PIN correcto sale como incorrecto.
 
 **Criterios:**
-- [ ] El **servidor** valida el PIN (endpoint de verificación, y se vuelve a exigir al pasar a `EN_EJECUCION`).
-- [ ] 5 intentos fallidos → espera de 5 minutos, controlada por el servidor y persistida.
-- [ ] En modo real no hay PIN ni código por defecto (`4829`, `CH-1234`); el PIN solo lo ve el cliente.
-- [ ] Pruebas: correcto, incorrecto, bloqueo, usuario que no es el técnico asignado.
+- [x] El **servidor** valida el PIN (endpoint de verificación, y se vuelve a exigir al pasar a `EN_EJECUCION`).
+- [x] 5 intentos fallidos → espera de 5 minutos, controlada por el servidor y persistida.
+- [x] En modo real no hay PIN ni código por defecto (`4829`, `CH-1234`); el PIN solo lo ve el cliente.
+- [x] Pruebas: correcto, incorrecto, bloqueo, usuario que no es el técnico asignado.
 
 ## L3 — Pagar al técnico al confirmar (backend + app)
 **Hoy:** confirmar solo marca `COMPLETADA` (`jobs.service.ts:608`); el dinero únicamente se libera en el cron (`:704`), que ya no ve esa chamba. La app dice "Pago liberado".
