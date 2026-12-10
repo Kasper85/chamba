@@ -115,6 +115,23 @@ class JobsApiService {
     return Bid.fromJson(data);
   }
 
+  /// El técnico retira su oferta activa en una chamba (L6).
+  Future<Bid> withdrawBid({
+    required String jobId,
+    required String bidId,
+    String? token,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/jobs/$jobId/bids/$bidId/withdraw',
+      token: token,
+    );
+
+    final data = response.data is Map<String, dynamic>
+        ? response.data as Map<String, dynamic>
+        : <String, dynamic>{};
+    return Bid.fromJson(data);
+  }
+
   /// Contraofertar sobre una propuesta.
   Future<Bid> counterBid({
     required String jobId,

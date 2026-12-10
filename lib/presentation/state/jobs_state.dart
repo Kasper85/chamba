@@ -689,7 +689,7 @@ class JobsState extends ChangeNotifier {
     return true;
   }
 
-  void submitBid({
+  Future<void> submitBid({
     required String jobId,
     required double amount,
     required int etaMinutes,
@@ -703,9 +703,47 @@ class JobsState extends ChangeNotifier {
     bool includesMaterials = false,
     String estimatedArrival = '25 min',
     List<String> inclusionTags = const [],
-  }) {
+    String? voiceNoteUrl,
+  }) async {
     final jobIndex = _jobs.indexWhere((j) => j.id == jobId);
     if (jobIndex == -1) return;
+
+    if (!_useMockData && token != null) {
+      final persistedBid = await _jobsApi.createBid(
+        jobId: jobId,
+        amount: amount,
+        message: message,
+        etaMinutes: etaMinutes,
+        voiceNoteUrl: voiceNoteUrl,
+        token: token,
+      );
+      final currentIndex = _jobs.indexWhere((j) => j.id == jobId);
+      if (currentIndex != -1) {
+        final job = _jobs[currentIndex];
+        final updatedBids = List<Bid>.from(job.bids)
+          ..removeWhere((b) => b.id == persistedBid.id)
+          ..add(persistedBid);
+        _jobs[currentIndex] = job.copyWith(
+          bids: updatedBids,
+          status: job.status == JobStatus.searching
+              ? JobStatus.negotiating
+              : job.status,
+        );
+      }
+      onNotification(
+        AppNotification(
+          id: 'notif-${DateTime.now().millisecondsSinceEpoch}',
+          title: '¡Oferta enviada!',
+          body:
+              'Enviaste tu propuesta de S/. ${amount.toStringAsFixed(0)} para "${_jobs[jobIndex].title}".',
+          timestamp: DateTime.now(),
+          relatedJobId: jobId,
+          icon: Icons.send_rounded,
+        ),
+      );
+      notifyListeners();
+      return;
+    }
 
     final newBid = Bid(
       id: 'bid-${DateTime.now().millisecondsSinceEpoch}',
@@ -737,30 +775,6 @@ class JobsState extends ChangeNotifier {
       status: JobStatus.negotiating,
     );
 
-    _eventsSocket.emitSendBid(
-      jobRequestId: jobId,
-      amount: amount,
-      message: message,
-      estimatedArrival: estimatedArrival,
-      includesMaterials: includesMaterials,
-      inclusionTags: inclusionTags,
-      hasVoiceNote: hasVoiceNote,
-      voiceDurationSeconds: voiceDurationSeconds,
-      voiceTranscriptPreview: voiceTranscriptPreview,
-    );
-
-    if (token != null) {
-      _jobsApi
-          .createBid(
-            jobId: jobId,
-            amount: amount,
-            message: message,
-            etaMinutes: etaMinutes,
-            token: token,
-          )
-          .then((_) {}, onError: (_) {});
-    }
-
     onNotification(
       AppNotification(
         id: 'notif-${DateTime.now().millisecondsSinceEpoch}',
@@ -774,6 +788,30 @@ class JobsState extends ChangeNotifier {
     );
 
     notifyListeners();
+  }
+
+  Future<void> withdrawBid({
+    required String jobId,
+    required String bidId,
+    required String? token,
+  }) async {
+    if (!_useMockData && token != null) {
+      await _jobsApi.withdrawBid(
+        jobId: jobId,
+        bidId: bidId,
+        token: token,
+      );
+    }
+
+    final jobIndex = _jobs.indexWhere((j) => j.id == jobId);
+    if (jobIndex != -1) {
+      final job = _jobs[jobIndex];
+      final updatedBids = job.bids
+          .map((b) => b.id == bidId ? b.copyWith(status: BidStatus.withdrawn) : b)
+          .toList();
+      _jobs[jobIndex] = job.copyWith(bids: updatedBids);
+      notifyListeners();
+    }
   }
 
   void counterBid({
@@ -1152,9 +1190,9 @@ class JobsState extends ChangeNotifier {
       workerName: workerName,
       workerAvatar:
           workerName.isNotEmpty ? workerName.substring(0, 1).toUpperCase() : 'T',
-      workerRating: 4.9,
-      workerCompletedJobs: 42,
-      isWorkerVerified: true,
+      workerRating: (data['workerRating'] as num?)?.toDouble() ?? 5.0,
+      workerCompletedJobs: (data['workerCompletedJobs'] as num?)?.toInt() ?? 0,
+      isWorkerVerified: data['isWorkerVerified'] == true,
       amount: amount,
       etaMinutes: etaMinutes,
       message: message,
@@ -1326,6 +1364,21 @@ class JobsState extends ChangeNotifier {
         icon: isSos ? Icons.emergency_rounded : Icons.campaign_rounded,
       ),
     );
+    notifyListeners();
+  }
+
+  void handleIncomingBidWithdrawn(Map<String, dynamic> data) {
+    final jobRequestId = data['jobRequestId']?.toString();
+    final bidId = data['bidId']?.toString();
+    if (jobRequestId == null || bidId == null) return;
+    final idx = _jobs.indexWhere((j) => j.id == jobRequestId);
+    if (idx == -1) return;
+
+    final job = _jobs[idx];
+    final updatedBids = job.bids
+        .map((b) => b.id == bidId ? b.copyWith(status: BidStatus.withdrawn) : b)
+        .toList();
+    _jobs[idx] = job.copyWith(bids: updatedBids);
     notifyListeners();
   }
 

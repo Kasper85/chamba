@@ -88,6 +88,21 @@ export class JobsController {
     return this.jobsService.createBid(user.id, id, dto);
   }
 
+  @Post(':id/bids/:bidId/withdraw')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Retirar una oferta activa del técnico en una chamba (L6)',
+  })
+  @ApiResponse({ status: 200, description: 'Oferta marcada como RETIRADA' })
+  async withdrawBid(
+    @CurrentUser() user: { id: string },
+    @Param('id') id: string,
+    @Param('bidId') bidId: string,
+  ) {
+    return this.jobsService.withdrawBid(user.id, id, bidId);
+  }
+
   @Post(':id/bids/:bidId/counter')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()

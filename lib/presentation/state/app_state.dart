@@ -129,6 +129,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _eventsSocket.onJobAutoReleased.listen(jobsState.handleIncomingJobAutoReleased);
     _eventsSocket.onDisputeOpened.listen(jobsState.handleIncomingDisputeOpened);
     _eventsSocket.onDisputeResolved.listen(jobsState.handleIncomingDisputeResolved);
+    _eventsSocket.onBidWithdrawn.listen(jobsState.handleIncomingBidWithdrawn);
     _eventsSocket.onConnectionChange.listen((connected) {
       if (connected && !_lastKnownSocketConnected && _hasConnectedSocketOnce) {
         refreshJobsOnResume();
@@ -558,7 +559,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         isWorkerDelay: isWorkerDelay,
       );
 
-  void submitBid({
+  Future<void> submitBid({
     required String jobId,
     required double amount,
     required int etaMinutes,
@@ -569,6 +570,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     bool includesMaterials = false,
     String estimatedArrival = '25 min',
     List<String> inclusionTags = const [],
+    String? voiceNoteUrl,
   }) =>
       jobsState.submitBid(
         jobId: jobId,
@@ -584,6 +586,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         includesMaterials: includesMaterials,
         estimatedArrival: estimatedArrival,
         inclusionTags: inclusionTags,
+        voiceNoteUrl: voiceNoteUrl,
+      );
+
+  Future<void> withdrawBid({
+    required String jobId,
+    required String bidId,
+  }) =>
+      jobsState.withdrawBid(
+        jobId: jobId,
+        bidId: bidId,
+        token: authState.authToken,
       );
 
   void counterBid({

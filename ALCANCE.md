@@ -70,11 +70,11 @@ Las referencias `archivo:línea` son de `main` en `6dfe19e`; compruébalas antes
 **Hoy:** la app envía la oferta por Socket.IO y por REST a la vez (`jobs_state.dart:709-739`) y el servidor no impide ofertas repetidas.
 
 **Criterios:**
-- [ ] En modo real la oferta se envía **solo por REST**.
-- [ ] Segunda oferta activa del mismo técnico en la misma chamba → `409`, comprobado dentro de una transacción. **No** agregues índice único (puede haber duplicados en producción y rompería el despliegue).
-- [ ] Botón **"Retirar mi oferta"**; después puede enviar una nueva. Estado nuevo `RETIRADA` en `BidStatus` con su migración; el cliente no ve las retiradas.
-- [ ] El botón de enviar se bloquea mientras espera respuesta.
-- [ ] La oferta entrante muestra los datos reales del técnico, no `4.9 / 42 / verificado` fijos (`jobs_state.dart:1088-1090`).
+- [x] En modo real la oferta se envía **solo por REST**.
+- [x] Segunda oferta activa del mismo técnico en la misma chamba → `409`, comprobado dentro de una transacción. **No** agregues índice único (puede haber duplicados en producción y rompería el despliegue).
+- [x] Botón **"Retirar mi oferta"**; después puede enviar una nueva. Estado nuevo `RETIRADA` en `BidStatus` con su migración; el cliente no ve las retiradas.
+- [x] El botón de enviar se bloquea mientras espera respuesta.
+- [x] La oferta entrante muestra los datos reales del técnico, no `4.9 / 42 / verificado` fijos (`jobs_state.dart:1088-1090`).
 
 ## L7 — Oferta y tarifa claras (app)
 - [ ] La tarjeta de oferta muestra **"S/ 70 + S/ 2 = S/ 72"** (según la oferta o contraoferta).

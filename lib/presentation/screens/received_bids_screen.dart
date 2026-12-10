@@ -101,7 +101,7 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
   }
 
   List<Bid> _getSortedBids(List<Bid> bids) {
-    final list = List<Bid>.from(bids);
+    final list = bids.where((b) => b.status != BidStatus.withdrawn).toList();
     switch (_selectedFilter) {
       case BidFilter.bestRated:
         list.sort((a, b) => b.workerRating.compareTo(a.workerRating));
