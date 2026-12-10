@@ -108,40 +108,40 @@ Encontradas leyendo el código; ninguna prueba actual las cubre.
 La foto sirve para que **la IA detecte el problema**.
 
 **Criterios:**
-- [ ] Guardar el borrador antes de abrir la cámara.
-- [ ] Recuperar la foto, volver al formulario SOS con lo escrito y continuar el análisis.
-- [ ] Registrar los pasos de prueba con "No mantener actividades" activado.
+- [x] Guardar el borrador antes de abrir la cámara.
+- [x] Recuperar la foto, volver al formulario SOS con lo escrito y continuar el análisis.
+- [x] Registrar los pasos de prueba con "No mantener actividades" activado.
 
 ## L9 — Foto de galería: "No se pudo subir la foto" (app + backend + configuración)
 **Causa probable (sin confirmar):** faltan las variables `R2_*` en Render y `storage.service.ts:25-32` firma URLs con credenciales falsas.
 
 **Criterios:**
-- [ ] Sin `R2_*`, el backend responde un error claro en vez de firmar una URL falsa.
-- [ ] La app codifica el nombre del archivo y envía el tipo MIME real.
-- [ ] El mensaje explica qué falló y deja seguir llenando la solicitud.
-- [ ] Sin `GEMINI_API_KEY` la IA usa un respaldo que **no mira la foto**: la app debe decirlo, no presentarlo como diagnóstico real.
-- [ ] En el registro, lista de variables que el compañero debe cargar en Render y si el bucket necesita CORS.
+- [x] Sin `R2_*`, el backend responde un error claro en vez de firmar una URL falsa.
+- [x] La app codifica el nombre del archivo y envía el tipo MIME real.
+- [x] El mensaje explica qué falló y deja seguir llenando la solicitud.
+- [x] Sin `GEMINI_API_KEY` la IA usa un respaldo que **no mira la foto**: la app debe decirlo, no presentarlo como diagnóstico real.
+- [x] En el registro, lista de variables que el compañero debe cargar en Render y si el bucket necesita CORS.
 
 ## L10 — Nota de voz real (app)
 **Hoy:** un temporizador simula la grabación y se inventa una transcripción (`send_bid_screen.dart:88-149, 206-230`). El backend ya acepta `voiceNoteUrl` y subir audio.
 
 **Criterios:**
-- [ ] Grabar de verdad (máx. 15 s), con permiso de micrófono en Android.
-- [ ] Subir el audio, enviar `voiceNoteUrl` y reproducirlo en la tarjeta del cliente.
-- [ ] Sin transcripción inventada; "con nota de voz" solo si el audio se subió.
-- [ ] Si falla la subida, se avisa y se puede enviar la oferta sin audio.
+- [x] Grabar de verdad (máx. 15 s), con permiso de micrófono en Android.
+- [x] Subir el audio, enviar `voiceNoteUrl` y reproducirlo en la tarjeta del cliente.
+- [x] Sin transcripción inventada; "con nota de voz" solo si el audio se subió.
+- [x] Si falla la subida, se avisa y se puede enviar la oferta sin audio.
 - [ ] Probarlo de punta a punta depende de que L9 tenga `R2_*` configurado; si no, dejarlo anotado como no verificado.
 
 ## L11 — Métodos de pago y chat (app)
-- [ ] Quitar **"Efectivo contra entrega"** de todas partes.
-- [ ] El método elegido (Yape/Plin o Tarjeta, DEMO) se guarda y aparece preseleccionado en la recarga de L1; sin número de tarjeta inventado.
-- [ ] El chat solo es local: marcarlo como **"Próximamente"**, sin simular envíos.
+- [x] Quitar **"Efectivo contra entrega"** de todas partes.
+- [x] El método elegido (Yape/Plin o Tarjeta, DEMO) se guarda y aparece preseleccionado en la recarga de L1; sin número de tarjeta inventado.
+- [x] El chat solo es local: marcarlo como **"Próximamente"**, sin simular envíos.
 
 ## L12 — Revisión general y entrega
-- [ ] `flutter analyze`, `flutter test`, build y pruebas del backend.
+- [x] `flutter analyze`, `flutter test`, build y pruebas del backend.
 - [ ] APK con `--dart-define=USE_MOCKS=false --dart-define=API_BASE_URL=<URL de Render>`. Si no tienes la URL, **no la inventes**: deja el comando y pídela.
-- [ ] Informe final en el registro: qué quedó, qué no se pudo verificar, **qué debe hacer el compañero** (redesplegar, variables) y pasos de prueba para el dueño, loop por loop.
-- [ ] Mencionar que el APK nuevo necesita el backend nuevo, y que en el plan gratis de Render la liberación automática puede retrasarse si el servidor está dormido.
+- [x] Informe final en el registro: qué quedó, qué no se pudo verificar, **qué debe hacer el compañero** (redesplegar, variables) y pasos de prueba para el dueño, loop por loop.
+- [x] Mencionar que el APK nuevo necesita el backend nuevo, y que en el plan gratis de Render la liberación automática puede retrasarse si el servidor está dormido.
 
 ## Fuera de alcance
 - Perfiles de cliente y chambeador (salvo lo de L11): se verán más adelante.

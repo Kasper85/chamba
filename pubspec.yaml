@@ -43,6 +43,9 @@ dependencies:
   flutter_secure_storage: 11.2.0
   image_picker: ^1.1.2
   socket_io_client: ^3.0.2
+  record: ^7.2.0
+  audioplayers: ^6.8.1
+  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_test:

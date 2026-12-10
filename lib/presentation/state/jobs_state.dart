@@ -141,32 +141,60 @@ class JobsState extends ChangeNotifier {
     }
   }
 
+  Future<String> uploadVoiceNote({
+    required Uint8List audioBytes,
+    required String filename,
+    required String? token,
+  }) async {
+    final mimeType = StorageApiService.inferMimeType(filename);
+    final presigned = await _storageApi.getPresignedUploadUrl(
+      filename: filename,
+      contentType: mimeType,
+      folder: 'voice-notes',
+      token: token,
+    );
+    final ok = await _storageApi.uploadFileToPresignedUrl(
+      uploadUrl: presigned.uploadUrl,
+      bytes: audioBytes,
+      contentType: presigned.contentType.isNotEmpty ? presigned.contentType : mimeType,
+    );
+    if (!ok) {
+      throw const ApiException('No se pudo subir la nota de voz al servidor.');
+    }
+    return presigned.publicUrl;
+  }
+
   Future<AiDiagnosticResult> runAiDiagnosticFlow({
     required Uint8List imageBytes,
     required String filename,
     required String? token,
     String? prompt,
   }) async {
+    final mimeType = StorageApiService.inferMimeType(filename);
     PresignedUploadData presigned;
     try {
       presigned = await _storageApi.getPresignedUploadUrl(
         filename: filename,
-        contentType: 'image/jpeg',
+        contentType: mimeType,
         folder: 'diagnostics',
         token: token,
       );
+    } on ApiException {
+      rethrow;
     } catch (_) {
-      throw const ApiException('No se pudo subir la foto');
+      throw const ApiException('No se pudo obtener autorización del servidor para subir la foto.');
     }
 
     final uploadSuccess = await _storageApi.uploadFileToPresignedUrl(
       uploadUrl: presigned.uploadUrl,
       bytes: imageBytes,
-      contentType: presigned.contentType,
+      contentType: presigned.contentType.isNotEmpty ? presigned.contentType : mimeType,
     );
 
     if (!uploadSuccess) {
-      throw const ApiException('No se pudo subir la foto');
+      throw const ApiException(
+        'No se pudo subir la foto al almacenamiento en la nube. Puedes seguir llenando tu solicitud.',
+      );
     }
 
     return _aiApi.diagnose(
@@ -1178,7 +1206,9 @@ class JobsState extends ChangeNotifier {
     final inclusionTags =
         (data['inclusionTags'] as List?)?.map((e) => e.toString()).toList() ??
             [];
-    final hasVoiceNote = data['hasVoiceNote'] == true;
+    final voiceNoteUrl = data['voiceNoteUrl']?.toString();
+    final hasVoiceNote =
+        data['hasVoiceNote'] == true || (voiceNoteUrl != null && voiceNoteUrl.isNotEmpty);
     final voiceDurationSeconds =
         (data['voiceDurationSeconds'] as num?)?.toInt() ?? 0;
     final voiceTranscriptPreview = data['voiceTranscriptPreview']?.toString();
@@ -1199,6 +1229,7 @@ class JobsState extends ChangeNotifier {
       status: BidStatus.pending,
       createdAt: DateTime.now(),
       hasVoiceNote: hasVoiceNote,
+      voiceNoteUrl: voiceNoteUrl,
       voiceDurationSeconds: voiceDurationSeconds,
       voiceTranscriptPreview: voiceTranscriptPreview,
       includesMaterials: includesMaterials,

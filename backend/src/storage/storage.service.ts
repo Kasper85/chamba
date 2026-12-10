@@ -1,4 +1,4 @@
-import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import { Injectable, InternalServerErrorException, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
@@ -16,34 +16,54 @@ export interface PresignedUploadUrlResponse {
 @Injectable()
 export class StorageService {
   private readonly logger = new Logger(StorageService.name);
-  private readonly s3Client: S3Client;
+  private readonly s3Client: S3Client | null = null;
   private readonly bucketName: string;
   private readonly publicUrlBase?: string;
   private readonly endpoint: string;
+  private readonly isConfigured: boolean;
 
   constructor(private readonly configService: ConfigService) {
-    const accountId = this.configService.get<string>('R2_ACCOUNT_ID', 'chamba-r2-account');
-    const accessKeyId = this.configService.get<string>('R2_ACCESS_KEY_ID', 'mock-access-key');
-    const secretAccessKey = this.configService.get<string>('R2_SECRET_ACCESS_KEY', 'mock-secret-key');
-    this.bucketName = this.configService.get<string>('R2_BUCKET_NAME', 'chamba-uploads');
-    this.publicUrlBase = this.configService.get<string>('R2_PUBLIC_URL');
+    const accountId = (this.configService.get<string>('R2_ACCOUNT_ID') || '').trim();
+    const accessKeyId = (this.configService.get<string>('R2_ACCESS_KEY_ID') || '').trim();
+    const secretAccessKey = (this.configService.get<string>('R2_SECRET_ACCESS_KEY') || '').trim();
+    this.bucketName = (this.configService.get<string>('R2_BUCKET_NAME') || 'chamba-uploads').trim();
+    this.publicUrlBase = this.configService.get<string>('R2_PUBLIC_URL')?.trim();
 
-    const customEndpoint = this.configService.get<string>('R2_ENDPOINT');
-    this.endpoint = customEndpoint || `https://${accountId}.r2.cloudflarestorage.com`;
+    const customEndpoint = this.configService.get<string>('R2_ENDPOINT')?.trim();
+    this.endpoint = customEndpoint || (accountId ? `https://${accountId}.r2.cloudflarestorage.com` : '');
 
-    this.s3Client = new S3Client({
-      region: 'auto',
-      endpoint: this.endpoint,
-      credentials: {
-        accessKeyId,
-        secretAccessKey,
-      },
-      forcePathStyle: true,
+    const hasPlaceholders = [accountId, accessKeyId, secretAccessKey].some((v) => {
+      const low = v.toLowerCase();
+      return (
+        !v ||
+        low.includes('chamba-r2-account') ||
+        low.includes('mock-') ||
+        low.includes('tu_') ||
+        low.includes('placeholder')
+      );
     });
 
-    this.logger.log(
-      `StorageService inicializado con endpoint: ${this.endpoint}, bucket: ${this.bucketName}`,
-    );
+    this.isConfigured = !hasPlaceholders && Boolean(this.endpoint);
+
+    if (this.isConfigured) {
+      this.s3Client = new S3Client({
+        region: 'auto',
+        endpoint: this.endpoint,
+        credentials: {
+          accessKeyId,
+          secretAccessKey,
+        },
+        forcePathStyle: true,
+      });
+
+      this.logger.log(
+        `StorageService inicializado con endpoint: ${this.endpoint}, bucket: ${this.bucketName}`,
+      );
+    } else {
+      this.logger.warn(
+        'Cloudflare R2 no configurado (faltan R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY). Las subidas fallarán con 503.',
+      );
+    }
   }
 
   /**
@@ -51,6 +71,12 @@ export class StorageService {
    * archivos multimedia (fotos de diagnóstico, audios de averías) directamente a R2/S3.
    */
   async createPresignedUploadUrl(query: UploadUrlQueryDto): Promise<PresignedUploadUrlResponse> {
+    if (!this.isConfigured || !this.s3Client) {
+      throw new ServiceUnavailableException(
+        'El almacenamiento de archivos (Cloudflare R2) no está configurado en el servidor. Faltan variables R2_*.',
+      );
+    }
+
     const folder = (query.folder || 'uploads').trim();
     const contentType = (query.contentType || 'image/jpeg').trim();
     const rawFilename = query.filename || 'media.jpg';

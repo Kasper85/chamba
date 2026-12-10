@@ -63,4 +63,28 @@ describe('StorageService', () => {
     expect(res.fileKey).not.toContain('../');
     expect(res.fileKey).not.toContain('<tag>');
   });
+
+  it('L9: lanza ServiceUnavailableException cuando faltan las variables R2_* en lugar de firmar URL falsa', async () => {
+    const { ServiceUnavailableException } = await import('@nestjs/common');
+    const unconfiguredModule: TestingModule = await Test.createTestingModule({
+      providers: [
+        StorageService,
+        {
+          provide: ConfigService,
+          useValue: {
+            get: () => undefined,
+          },
+        },
+      ],
+    }).compile();
+
+    const unconfiguredService = unconfiguredModule.get<StorageService>(StorageService);
+    await expect(
+      unconfiguredService.createPresignedUploadUrl({
+        filename: 'foto.jpg',
+        contentType: 'image/jpeg',
+        folder: 'diagnostics',
+      }),
+    ).rejects.toThrow(ServiceUnavailableException);
+  });
 });

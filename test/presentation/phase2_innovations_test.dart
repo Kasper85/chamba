@@ -132,8 +132,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Verify bottom quick action button
-        expect(find.text('Enviar Contraoferta'), findsOneWidget);
+        // Verify bottom bar shows Próximamente (L11)
+        expect(find.textContaining('Próximamente'), findsOneWidget);
 
         // Verify in-chat counter-offer card
         expect(find.text('PROPUESTA DE PRECIO'), findsWidgets);

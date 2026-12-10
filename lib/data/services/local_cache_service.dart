@@ -43,6 +43,7 @@ class SecureKeyValueStorage implements KeyValueStorage {
 /// Servicio de persistencia local offline para borradores de solicitudes y caché de sesión.
 class LocalCacheService {
   static const String _jobDraftKey = 'chamba_offline_job_draft';
+  static const String _preferredPaymentMethodKey = 'chamba_preferred_payment_method';
   static const String _cachedUserKey = 'chamba_offline_cached_user';
   static const String _cachedJobsKey = 'chamba_offline_cached_jobs';
 
@@ -118,4 +119,13 @@ class LocalCacheService {
     await _storage.delete(_cachedUserKey);
     await _storage.delete(_cachedJobsKey);
   }
+
+  /// Guarda el método de pago simulado preferido (L11).
+  Future<void> savePreferredPaymentMethod(String method) async {
+    await _storage.write(_preferredPaymentMethodKey, method);
+  }
+
+  /// Carga el método de pago simulado preferido (L11).
+  Future<String?> loadPreferredPaymentMethod() =>
+      _storage.read(_preferredPaymentMethodKey);
 }
