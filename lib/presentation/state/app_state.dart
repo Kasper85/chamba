@@ -27,11 +27,13 @@ export 'auth_state.dart' show UserRole;
 
 /// Coordinador central de estado de la app que delega en sub-estados por dominio:
 /// [AuthState], [JobsState], [WalletState] y [ChatState].
-class AppState extends ChangeNotifier {
+class AppState extends ChangeNotifier with WidgetsBindingObserver {
   final ApiClient _apiClient;
   final LocationApiService _locationApi;
   final EventsSocketService _eventsSocket;
   final LocalCacheService _localCache;
+  bool _hasConnectedSocketOnce = false;
+  bool _lastKnownSocketConnected = false;
 
   late final AuthState authState;
   late final JobsState jobsState;
@@ -122,11 +124,50 @@ class AppState extends ChangeNotifier {
         onNotification: chatState.addNotification,
       ),
     );
-    _eventsSocket.onConnectionChange.listen((_) => notifyListeners());
+    _eventsSocket.onJobPhaseUpdated.listen(jobsState.handleIncomingJobPhaseUpdated);
+    _eventsSocket.onJobCancelled.listen(jobsState.handleIncomingJobCancelled);
+    _eventsSocket.onJobAutoReleased.listen(jobsState.handleIncomingJobAutoReleased);
+    _eventsSocket.onDisputeOpened.listen(jobsState.handleIncomingDisputeOpened);
+    _eventsSocket.onDisputeResolved.listen(jobsState.handleIncomingDisputeResolved);
+    _eventsSocket.onConnectionChange.listen((connected) {
+      if (connected && !_lastKnownSocketConnected && _hasConnectedSocketOnce) {
+        refreshJobsOnResume();
+      }
+      if (connected) {
+        _hasConnectedSocketOnce = true;
+      }
+      _lastKnownSocketConnected = connected;
+      notifyListeners();
+    });
+
+    try {
+      WidgetsBinding.instance.addObserver(this);
+    } catch (_) {
+      // En tests unitarios sin binding de widgets
+    }
+  }
+
+  Future<void> refreshJobsOnResume() async {
+    if (authState.useMockData || authState.authToken == null) return;
+    await jobsState.fetchJobs(
+      isClient: authState.currentRole == UserRole.client,
+      token: authState.authToken,
+      silent: true,
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      refreshJobsOnResume();
+    }
   }
 
   @override
   void dispose() {
+    try {
+      WidgetsBinding.instance.removeObserver(this);
+    } catch (_) {}
     authState.removeListener(notifyListeners);
     jobsState.removeListener(notifyListeners);
     walletState.removeListener(notifyListeners);

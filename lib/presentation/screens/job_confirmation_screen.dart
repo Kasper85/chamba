@@ -59,6 +59,7 @@ class _JobConfirmationScreenState extends State<JobConfirmationScreen> {
       }
     });
 
+    widget.appState.joinJobRoom(_job.id);
     widget.appState.addListener(_onStateUpdate);
   }
 
@@ -74,6 +75,7 @@ class _JobConfirmationScreenState extends State<JobConfirmationScreen> {
   @override
   void dispose() {
     _countdownTimer?.cancel();
+    widget.appState.leaveJobRoom(_job.id);
     widget.appState.removeListener(_onStateUpdate);
     super.dispose();
   }

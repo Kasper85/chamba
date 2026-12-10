@@ -13,6 +13,12 @@ class EventsSocketService {
   final _counterOfferController = StreamController<Map<String, dynamic>>.broadcast();
   final _bidAcceptedController = StreamController<Map<String, dynamic>>.broadcast();
   final _newJobAvailableController = StreamController<Map<String, dynamic>>.broadcast();
+  final _jobPhaseUpdatedController = StreamController<Map<String, dynamic>>.broadcast();
+  final _jobCancelledController = StreamController<Map<String, dynamic>>.broadcast();
+  final _jobAutoReleasedController = StreamController<Map<String, dynamic>>.broadcast();
+  final _disputeOpenedController = StreamController<Map<String, dynamic>>.broadcast();
+  final _disputeResolvedController = StreamController<Map<String, dynamic>>.broadcast();
+  final Set<String> _activeJobRooms = <String>{};
 
   EventsSocketService({required this.apiClient});
 
@@ -22,6 +28,11 @@ class EventsSocketService {
   Stream<Map<String, dynamic>> get onCounterOfferReceived => _counterOfferController.stream;
   Stream<Map<String, dynamic>> get onBidAccepted => _bidAcceptedController.stream;
   Stream<Map<String, dynamic>> get onNewJobAvailable => _newJobAvailableController.stream;
+  Stream<Map<String, dynamic>> get onJobPhaseUpdated => _jobPhaseUpdatedController.stream;
+  Stream<Map<String, dynamic>> get onJobCancelled => _jobCancelledController.stream;
+  Stream<Map<String, dynamic>> get onJobAutoReleased => _jobAutoReleasedController.stream;
+  Stream<Map<String, dynamic>> get onDisputeOpened => _disputeOpenedController.stream;
+  Stream<Map<String, dynamic>> get onDisputeResolved => _disputeResolvedController.stream;
 
   /// Convierte la URL HTTP/HTTPS de la API en una URL WebSocket (`ws://` / `wss://`).
   static String resolveSocketUrl(String baseUrl) {
@@ -58,6 +69,9 @@ class EventsSocketService {
 
     _socket!.onConnect((_) {
       _isConnected = true;
+      for (final roomJobId in _activeJobRooms) {
+        _socket!.emit('joinJobRoom', {'jobRequestId': roomJobId});
+      }
       _connectionController.add(true);
       if (kDebugMode) {
         print('⚡ [Socket.IO] Conectado en tiempo real al backend CHAMBA');
@@ -105,6 +119,36 @@ class EventsSocketService {
       }
     });
 
+    _socket!.on('jobPhaseUpdated', (data) {
+      if (data is Map) {
+        _jobPhaseUpdatedController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
+    _socket!.on('jobCancelled', (data) {
+      if (data is Map) {
+        _jobCancelledController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
+    _socket!.on('jobAutoReleased', (data) {
+      if (data is Map) {
+        _jobAutoReleasedController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
+    _socket!.on('disputeOpened', (data) {
+      if (data is Map) {
+        _disputeOpenedController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
+    _socket!.on('disputeResolved', (data) {
+      if (data is Map) {
+        _disputeResolvedController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
     _socket!.connect();
   }
 
@@ -119,6 +163,7 @@ class EventsSocketService {
 
   /// Suscribe el cliente a la sala del trabajo
   void joinJobRoom(String jobRequestId) {
+    _activeJobRooms.add(jobRequestId);
     if (_socket != null && _socket!.connected) {
       _socket!.emit('joinJobRoom', {'jobRequestId': jobRequestId});
     }
@@ -126,6 +171,7 @@ class EventsSocketService {
 
   /// Desuscribe el cliente de la sala del trabajo
   void leaveJobRoom(String jobRequestId) {
+    _activeJobRooms.remove(jobRequestId);
     if (_socket != null && _socket!.connected) {
       _socket!.emit('leaveJobRoom', {'jobRequestId': jobRequestId});
     }
@@ -199,5 +245,10 @@ class EventsSocketService {
     _counterOfferController.close();
     _bidAcceptedController.close();
     _newJobAvailableController.close();
+    _jobPhaseUpdatedController.close();
+    _jobCancelledController.close();
+    _jobAutoReleasedController.close();
+    _disputeOpenedController.close();
+    _disputeResolvedController.close();
   }
 }

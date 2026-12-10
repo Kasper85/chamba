@@ -1328,4 +1328,69 @@ class JobsState extends ChangeNotifier {
     );
     notifyListeners();
   }
+
+  void handleIncomingJobPhaseUpdated(Map<String, dynamic> data) {
+    final jobRequestId = data['jobRequestId']?.toString();
+    if (jobRequestId == null) return;
+    final idx = _jobs.indexWhere((j) => j.id == jobRequestId);
+    if (idx == -1) return;
+
+    final job = _jobs[idx];
+    final nextStatus = data['status'] != null
+        ? JobStateMachine.fromBackendName(data['status'].toString())
+        : job.status;
+    final isPinVerified = data['isPinVerified'] is bool
+        ? data['isPinVerified'] as bool
+        : job.isPinVerified;
+    final beforePhotoTag = data['beforePhotoUrl']?.toString();
+    final afterPhotoTag = data['afterPhotoUrl']?.toString();
+
+    _jobs[idx] = job.copyWith(
+      status: nextStatus,
+      isPinVerified: isPinVerified,
+      beforePhotoTag: beforePhotoTag ?? job.beforePhotoTag,
+      afterPhotoTag: afterPhotoTag ?? job.afterPhotoTag,
+    );
+    notifyListeners();
+  }
+
+  void handleIncomingJobCancelled(Map<String, dynamic> data) {
+    final jobRequestId = data['jobRequestId']?.toString();
+    if (jobRequestId == null) return;
+    final idx = _jobs.indexWhere((j) => j.id == jobRequestId);
+    if (idx == -1) return;
+
+    _jobs[idx] = _jobs[idx].copyWith(status: JobStatus.cancelled);
+    notifyListeners();
+  }
+
+  void handleIncomingJobAutoReleased(Map<String, dynamic> data) {
+    final jobRequestId = data['jobRequestId']?.toString();
+    if (jobRequestId == null) return;
+    final idx = _jobs.indexWhere((j) => j.id == jobRequestId);
+    if (idx == -1) return;
+
+    _jobs[idx] = _jobs[idx].copyWith(status: JobStatus.completed);
+    notifyListeners();
+  }
+
+  void handleIncomingDisputeOpened(Map<String, dynamic> data) {
+    final jobRequestId = data['jobRequestId']?.toString();
+    if (jobRequestId == null) return;
+    final idx = _jobs.indexWhere((j) => j.id == jobRequestId);
+    if (idx == -1) return;
+
+    _jobs[idx] = _jobs[idx].copyWith(status: JobStatus.inDispute);
+    notifyListeners();
+  }
+
+  void handleIncomingDisputeResolved(Map<String, dynamic> data) {
+    final jobRequestId = data['jobRequestId']?.toString();
+    if (jobRequestId == null) return;
+    final idx = _jobs.indexWhere((j) => j.id == jobRequestId);
+    if (idx == -1) return;
+
+    _jobs[idx] = _jobs[idx].copyWith(status: JobStatus.completed);
+    notifyListeners();
+  }
 }

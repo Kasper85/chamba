@@ -62,9 +62,9 @@ Las referencias `archivo:línea` son de `main` en `6dfe19e`; compruébalas antes
 **Hoy:** el backend emite `jobPhaseUpdated`, `jobCancelled`, `jobAutoReleased`, `disputeOpened`, `disputeResolved`, pero la app no los escucha.
 
 **Criterios:**
-- [ ] La pantalla de la otra parte se actualiza sola; ambos entran a la sala de la chamba.
-- [ ] Al reconectar o volver a la app se vuelve a consultar el estado.
-- [ ] **Sin** avisos o banners adicionales.
+- [x] La pantalla de la otra parte se actualiza sola; ambos entran a la sala de la chamba.
+- [x] Al reconectar o volver a la app se vuelve a consultar el estado.
+- [x] **Sin** avisos o banners adicionales.
 
 ## L6 — Una sola oferta activa por técnico (app + backend)
 **Hoy:** la app envía la oferta por Socket.IO y por REST a la vez (`jobs_state.dart:709-739`) y el servidor no impide ofertas repetidas.
