@@ -741,6 +741,19 @@ describe('JobsService (Unit Tests)', () => {
       expect(mockFinanceService.releaseEscrow).not.toHaveBeenCalled();
       expect(mockPrismaService.jobRequest.update).not.toHaveBeenCalled();
     });
+
+    it('debe rechazar PUT /jobs/:id/phase con EN_DISPUTA (L4)', async () => {
+      mockPrismaService.jobRequest.findUnique.mockResolvedValue({
+        ...baseJob,
+        status: JobStatus.POR_CONFIRMAR,
+      });
+
+      await expect(
+        service.updatePhase('client-1', 'job-phase-1', {
+          phase: JobStatus.EN_DISPUTA,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
   });
 
   describe('autoReleaseExpiredConfirmedJobs (L5 - Confirmación 24h & L12)', () => {

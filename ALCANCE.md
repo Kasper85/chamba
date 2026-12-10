@@ -54,9 +54,9 @@ Las referencias `archivo:línea` son de `main` en `6dfe19e`; compruébalas antes
 **Hoy:** `job_confirmation_screen.dart` (`_handleReportProblem`) solo cambia la fase; no crea ninguna disputa.
 
 **Criterios:**
-- [ ] La app llama a `POST /disputes/jobs/:jobId/open` con **motivo obligatorio** (foto opcional solo si el backend ya la admite).
-- [ ] `PUT /jobs/:id/phase` ya no permite pasar a `EN_DISPUTA`.
-- [ ] La disputa se ve en la pantalla de detalle y los fondos quedan congelados (el cron la salta).
+- [x] La app llama a `POST /disputes/jobs/:jobId/open` con **motivo obligatorio** (foto opcional solo si el backend ya la admite).
+- [x] `PUT /jobs/:id/phase` ya no permite pasar a `EN_DISPUTA`.
+- [x] La disputa se ve en la pantalla de detalle y los fondos quedan congelados (el cron la salta).
 
 ## L5 — Cambios en vivo (app)
 **Hoy:** el backend emite `jobPhaseUpdated`, `jobCancelled`, `jobAutoReleased`, `disputeOpened`, `disputeResolved`, pero la app no los escucha.

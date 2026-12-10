@@ -346,6 +346,18 @@ class AppState extends ChangeNotifier {
         prompt: prompt,
       );
 
+  Future<DisputeDetailData?> openDispute({
+    required String jobId,
+    required String reason,
+    required String statement,
+  }) =>
+      jobsState.openDispute(
+        jobId: jobId,
+        reason: reason,
+        statement: statement,
+        token: authState.authToken,
+      );
+
   Future<DisputeDetailData?> getDisputeForJob(String jobId) =>
       jobsState.getDisputeForJob(jobId: jobId, token: authState.authToken);
 

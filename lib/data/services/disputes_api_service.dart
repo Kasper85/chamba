@@ -161,6 +161,34 @@ class DisputesApiService {
 
   DisputesApiService({required this.apiClient});
 
+  Future<DisputeDetailData?> openDispute({
+    required String jobId,
+    required String reason,
+    required String statement,
+    String? token,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/disputes/jobs/$jobId/open',
+      body: {
+        'reason': reason,
+        'statement': statement,
+      },
+      token: token,
+    );
+
+    if (!response.isSuccess || response.data == null) {
+      final errorMsg = response.data is Map
+          ? (response.data['message']?.toString() ?? 'No se pudo abrir la disputa')
+          : 'No se pudo abrir la disputa';
+      throw ApiException(errorMsg, response.statusCode, response.data);
+    }
+
+    if (response.data is Map<String, dynamic>) {
+      return DisputeDetailData.fromJson(response.data as Map<String, dynamic>);
+    }
+    return null;
+  }
+
   Future<DisputeDetailData?> getDisputeByJobId({
     required String jobId,
     String? token,

@@ -733,6 +733,13 @@ export class JobsService {
       throw new NotFoundException(`Solicitud ${jobId} no encontrada`);
     }
 
+    // L4: PUT /jobs/:id/phase ya no permite pasar directamente a EN_DISPUTA
+    if (dto.phase === JobStatus.EN_DISPUTA) {
+      throw new BadRequestException(
+        'Para reportar un problema y congelar fondos debes usar POST /api/v1/disputes/jobs/:jobId/open',
+      );
+    }
+
     // L3: Idempotencia si el cliente confirma dos veces una chamba ya COMPLETADA y liberada
     if (dto.phase === JobStatus.COMPLETADA && job.status === JobStatus.COMPLETADA) {
       const alreadyReleased = await this.prisma.ledgerEntry.findFirst({

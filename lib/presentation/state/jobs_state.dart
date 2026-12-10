@@ -176,6 +176,29 @@ class JobsState extends ChangeNotifier {
     );
   }
 
+  Future<DisputeDetailData?> openDispute({
+    required String jobId,
+    required String reason,
+    required String statement,
+    required String? token,
+  }) async {
+    final jobIndex = _jobs.indexWhere((j) => j.id == jobId);
+    DisputeDetailData? result;
+    if (!_useMockData && token != null) {
+      result = await _disputesApi.openDispute(
+        jobId: jobId,
+        reason: reason,
+        statement: statement,
+        token: token,
+      );
+    }
+    if (jobIndex != -1) {
+      _jobs[jobIndex] = _jobs[jobIndex].copyWith(status: JobStatus.inDispute);
+      notifyListeners();
+    }
+    return result;
+  }
+
   Future<DisputeDetailData?> getDisputeForJob({
     required String jobId,
     required String? token,
