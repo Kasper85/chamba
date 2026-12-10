@@ -126,10 +126,10 @@ La foto sirve para que **la IA detecte el problema**.
 **Hoy:** un temporizador simula la grabación y se inventa una transcripción (`send_bid_screen.dart:88-149, 206-230`). El backend ya acepta `voiceNoteUrl` y subir audio.
 
 **Criterios:**
-- [ ] Grabar de verdad (máx. 15 s), con permiso de micrófono en Android.
-- [ ] Subir el audio, enviar `voiceNoteUrl` y reproducirlo en la tarjeta del cliente.
-- [ ] Sin transcripción inventada; "con nota de voz" solo si el audio se subió.
-- [ ] Si falla la subida, se avisa y se puede enviar la oferta sin audio.
+- [x] Grabar de verdad (máx. 15 s), con permiso de micrófono en Android.
+- [x] Subir el audio, enviar `voiceNoteUrl` y reproducirlo en la tarjeta del cliente.
+- [x] Sin transcripción inventada; "con nota de voz" solo si el audio se subió.
+- [x] Si falla la subida, se avisa y se puede enviar la oferta sin audio.
 - [ ] Probarlo de punta a punta depende de que L9 tenga `R2_*` configurado; si no, dejarlo anotado como no verificado.
 
 ## L11 — Métodos de pago y chat (app)

@@ -337,6 +337,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         silent: silent,
       );
 
+  Future<String> uploadVoiceNote({
+    required Uint8List audioBytes,
+    required String filename,
+  }) =>
+      jobsState.uploadVoiceNote(
+        audioBytes: audioBytes,
+        filename: filename,
+        token: authState.authToken,
+      );
+
   Future<AiDiagnosticResult> runAiDiagnosticFlow({
     required Uint8List imageBytes,
     required String filename,

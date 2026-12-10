@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
@@ -41,6 +42,8 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
   BidFilter _selectedFilter = BidFilter.all;
 
   // Voice Note Playback state
+  AudioPlayer? _audioPlayer;
+  StreamSubscription<void>? _playerCompleteSub;
   String? _currentlyPlayingBidId;
   int _playbackSecond = 0;
   Timer? _playbackTimer;
@@ -67,36 +70,80 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
   void dispose() {
     widget.appState.leaveJobRoom(_currentJob.id);
     _playbackTimer?.cancel();
+    _playerCompleteSub?.cancel();
+    _audioPlayer?.dispose();
     widget.appState.removeListener(_onStateUpdate);
     super.dispose();
   }
 
-  void _toggleVoicePlayback(Bid bid) {
+  Future<void> _toggleVoicePlayback(Bid bid) async {
     if (_currentlyPlayingBidId == bid.id) {
       _playbackTimer?.cancel();
+      await _audioPlayer?.stop();
+      if (!mounted) return;
       setState(() {
         _currentlyPlayingBidId = null;
         _playbackSecond = 0;
       });
-    } else {
+      return;
+    }
+
+    final url = bid.voiceNoteUrl;
+    if (url == null || url.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Audio no disponible para reproducción.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    _playbackTimer?.cancel();
+    _audioPlayer ??= AudioPlayer();
+    await _audioPlayer!.stop();
+    _playerCompleteSub?.cancel();
+    _playerCompleteSub = _audioPlayer!.onPlayerComplete.listen((_) {
       _playbackTimer?.cancel();
+      if (mounted) {
+        setState(() {
+          _currentlyPlayingBidId = null;
+          _playbackSecond = 0;
+        });
+      }
+    });
+
+    try {
+      await _audioPlayer!.play(UrlSource(url));
+      if (!mounted) return;
       setState(() {
         _currentlyPlayingBidId = bid.id;
         _playbackSecond = 0;
       });
-
-      final totalDuration = bid.voiceDurationSeconds > 0 ? bid.voiceDurationSeconds : 10;
+      final totalDuration = bid.voiceDurationSeconds > 0 ? bid.voiceDurationSeconds : 15;
       _playbackTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-        if (_playbackSecond >= totalDuration) {
+        if (!mounted) {
           timer.cancel();
-          setState(() {
-            _currentlyPlayingBidId = null;
-            _playbackSecond = 0;
-          });
-        } else {
+          return;
+        }
+        if (_playbackSecond < totalDuration) {
           setState(() => _playbackSecond++);
         }
       });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _currentlyPlayingBidId = null;
+        _playbackSecond = 0;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No se pudo reproducir la nota de voz.'),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   }
 
