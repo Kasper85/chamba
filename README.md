@@ -15,8 +15,8 @@
   <a href="https://redis.io"><img src="https://img.shields.io/badge/Cache%20%26%20Real--Time-Redis%20Pub%2FSub-DC382D?logo=redis&logoColor=white" alt="Redis"></a>
   <a href="https://aistudio.google.com"><img src="https://img.shields.io/badge/AI-Gemini%202.5%20Flash-8E75C2?logo=google&logoColor=white" alt="Gemini AI"></a>
   <a href="https://www.cloudflare.com/products/r2/"><img src="https://img.shields.io/badge/Storage-Cloudflare%20R2%20(S3)-F38020?logo=cloudflare&logoColor=white" alt="Cloudflare R2"></a>
-  <img src="https://img.shields.io/badge/Flutter%20Tests-37%20Passed-237553?logo=checkmarx&logoColor=white" alt="Flutter Tests">
-  <img src="https://img.shields.io/badge/Backend%20Tests-57%20Passed-237553?logo=vitest&logoColor=white" alt="Backend Tests">
+  <img src="https://img.shields.io/badge/Flutter%20Tests-133%20Passed-237553?logo=checkmarx&logoColor=white" alt="Flutter Tests">
+  <img src="https://img.shields.io/badge/Backend%20Tests-150%20Passed-237553?logo=vitest&logoColor=white" alt="Backend Tests">
   <img src="https://img.shields.io/badge/License-MIT-B84A1C" alt="License">
 </p>
 
@@ -107,14 +107,14 @@ Para máxima claridad técnica del equipo docente y colaboradores, se desglosa e
 | **Autenticación (Registro/Login)** | ✅ **Completo y Conectado** | API REST NestJS + PostgreSQL + JWT + Hash bcrypt + Almacenamiento seguro en Flutter (`flutter_secure_storage`). |
 | **Búsqueda Geoespacial de Técnicos** | ✅ **Completo y Conectado** | Extensión nativa **PostGIS** en PostgreSQL (`ST_DWithin`, `ST_DistanceSphere`) con índice espacial GIST para filtrado en milisegundos. |
 | **Sincronización en Tiempo Real** | ✅ **Completo y Conectado** | **Socket.IO + Redis Adapter (Pub/Sub)** con soporte multiclúster, sesiones efímeras (`user:online`) y salas dinámicas (`job:{id}`). |
-| **Pagos Escrow y Libro Mayor** | ✅ **Completo y Conectado** | Transacciones ACID `SERIALIZABLE`, bloqueos de fila `FOR UPDATE`, ledger inmutable y webhooks con verificación HMAC-SHA256. |
-| **Diagnóstico Visual con IA** | ✅ **Completo y Conectado** | Integración multimodal con **Google Gemini 2.5 Flash** (Structured Outputs JSON) y motor de respaldo de alta disponibilidad. |
-| **Almacenamiento Multimedia R2** | ✅ **Completo y Conectado** | **Presigned URLs** con AWS SDK v3 hacia **Cloudflare R2** para subida directa de fotos de averías y notas de voz. |
-| **Sesiones y Roles** | ✅ **Completo y Conectado** | Usuario único con alternancia dinámica entre **Modo Cliente** y **Modo Trabajador**, persistencia de sesión local y token Bearer. |
-| **Publicación y Cotizaciones inDrive** | ✅ **Completo y Conectado** | Publicación con mapa, selector interactivo de averías asistido por IA y semáforo de precios justos (`PriceDialStepper`). |
-| **Rastreo de Servicios y Chat** | ✅ **Completo y Conectado** | Telemetría de progreso, mensajería y actualización de estados sincronizada en tiempo real. |
-| **Mi Billetera e Historial Financiero** | ✅ **Completo y Conectado** | Pantalla dedicada con saldo disponible, saldo retenido en custodia, desglose de asientos contables y recarga directa. |
-| **Mi Portafolio (Antes/Después)** | ✅ **Completo y Conectado** | Slider interactivo táctil para comparación de fotos antes y después del servicio. |
+| **Pagos Escrow y Libro Mayor** | ✅ **Completo y Conectado** | Transacciones ACID `SERIALIZABLE`, bloqueos `FOR UPDATE`, aceptación atómica con retención en un solo paso, ledger inmutable y webhooks HMAC-SHA256. |
+| **Diagnóstico Visual con IA** | ✅ **Completo y Conectado** | Integración multimodal con **Google Gemini 2.5 Flash** (Structured Outputs JSON) y motor de respaldo ante falta de clave/red. |
+| **Almacenamiento Multimedia R2** | ✅ **Completo y Conectado** | **Presigned URLs** con AWS SDK v3 hacia **Cloudflare R2** (protegido con JWT) para fotos de averías, evidencias, portafolio y notas de voz. |
+| **Sesiones, Roles y Auth** | ✅ **Completo y Conectado** | Usuario único con alternancia dinámica entre **Modo Cliente** y **Modo Trabajador**, persistencia segura, flujo OTP (recuperación/verificación) y soporte Google Sign-In. |
+| **Publicación y Cotizaciones inDrive** | ✅ **Completo y Conectado** | Publicación con mapa, borradores offline (`LocalCacheService`), IA, retiro de ofertas y semáforo de precios justos (`PriceDialStepper`). |
+| **Rastreo de Servicios y Chat** | ✅ **Completo y Conectado** | Chat persistente en PostgreSQL (`ChatModule`), tracking GPS en vivo vía Socket.IO y validación de PIN en servidor. |
+| **Mi Billetera e Historial Financiero** | ✅ **Completo y Conectado** | Saldo disponible, saldo retenido en custodia, desglose de asientos contables (comisión 8 % + tarifa S/ 2) y disputas/arbitraje. |
+| **Mi Portafolio y Perfil** | ✅ **Completo y Conectado** | Slider interactivo Antes/Después con subida a R2, CRUD de direcciones y métodos de pago en PostgreSQL, y registro de tokens FCM. |
 | **Servicio SOS de Urgencias (< 30 min)** | ✅ **Completo y Conectado** | Tarifa dinámica de emergencia y despacho prioritario. |
 | **Escudo de Confianza y Verificación** | ✅ **Completo y Conectado** | Tarjetas de verificación de identidad, badges profesionales y reputación comunitaria. |
 
@@ -153,6 +153,8 @@ CHAMBA/
 ├── CONTRIBUTING.md                 # Guía para el trabajo colaborativo en equipo con Git
 ├── HOW_TO_RUN.md                   # Manual detallado de instalación, ejecución y despliegue físico
 ├── README.md                       # Documento principal de presentación
+├── docker-compose.yml              # PostgreSQL/PostGIS + Redis para desarrollo local
+├── render.yaml                     # Blueprint de despliegue del backend en Render (monorepo)
 ├── pubspec.yaml                    # Dependencias y configuración de Flutter
 │
 ├── backend/                        # Backend Full-Stack con NestJS, Prisma y Redis
@@ -160,9 +162,9 @@ CHAMBA/
 │   ├── package.json                # Dependencias npm y scripts (build, test, lint, test:e2e)
 │   ├── tsconfig.json               # Configuración TypeScript moderna (ESNext / NodeNext)
 │   ├── prisma/
-│   │   ├── schema.prisma           # Esquema Prisma (User, WorkerProfile, Wallet, LedgerEntry)
+│   │   ├── schema.prisma           # Esquema Prisma (Users, Jobs, Bids, Chat, Portfolio, Wallet, Ledger, Disputes)
 │   │   ├── seed.ts                 # Datos de prueba (Ana García, José Torres, Carlos Ramírez)
-│   │   └── migrations/             # Migraciones SQL (PostGIS, Wallet, Ledger)
+│   │   └── migrations/             # Migraciones SQL (PostGIS, Wallet/Ledger, Flujo v2, Chat/Perfil, v3)
 │   ├── src/
 │   │   ├── main.ts                 # Bootstrap NestJS, Redis IoAdapter, Swagger (/api/docs)
 │   │   ├── app.module.ts           # Módulo raíz de la aplicación
