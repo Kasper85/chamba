@@ -97,3 +97,6 @@ odd/
 .devin/
 *.env.tmp
 .env.*.tmp
+
+# Production Android signing
+android/key.properties
