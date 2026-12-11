@@ -3,6 +3,7 @@ enum BidStatus {
   countered,
   accepted,
   rejected,
+  withdrawn,
 }
 
 class Bid {
@@ -23,6 +24,7 @@ class Bid {
 
   // New Phase 2 fields: Voice note & Quick Inclusion tags
   final bool hasVoiceNote;
+  final String? voiceNoteUrl;
   final int voiceDurationSeconds;
   final String? voiceTranscriptPreview;
   final bool includesMaterials;
@@ -45,6 +47,7 @@ class Bid {
     required this.message,
     required this.createdAt,
     this.hasVoiceNote = false,
+    this.voiceNoteUrl,
     this.voiceDurationSeconds = 0,
     this.voiceTranscriptPreview,
     this.includesMaterials = false,
@@ -59,6 +62,7 @@ class Bid {
     int? etaMinutes,
     String? message,
     bool? hasVoiceNote,
+    String? voiceNoteUrl,
     int? voiceDurationSeconds,
     String? voiceTranscriptPreview,
     bool? includesMaterials,
@@ -81,6 +85,7 @@ class Bid {
       message: message ?? this.message,
       createdAt: createdAt,
       hasVoiceNote: hasVoiceNote ?? this.hasVoiceNote,
+      voiceNoteUrl: voiceNoteUrl ?? this.voiceNoteUrl,
       voiceDurationSeconds: voiceDurationSeconds ?? this.voiceDurationSeconds,
       voiceTranscriptPreview: voiceTranscriptPreview ?? this.voiceTranscriptPreview,
       includesMaterials: includesMaterials ?? this.includesMaterials,
@@ -100,6 +105,7 @@ class Bid {
     final statusStr = json['status']?.toString().toUpperCase() ?? 'PENDIENTE';
     BidStatus bidStatus;
     switch (statusStr) {
+      case 'CONTRAOFERTA':
       case 'CONTRAOFERTADA':
       case 'COUNTERED':
         bidStatus = BidStatus.countered;
@@ -111,6 +117,10 @@ class Bid {
       case 'RECHAZADA':
       case 'REJECTED':
         bidStatus = BidStatus.rejected;
+        break;
+      case 'RETIRADA':
+      case 'WITHDRAWN':
+        bidStatus = BidStatus.withdrawn;
         break;
       default:
         bidStatus = BidStatus.pending;
@@ -149,7 +159,9 @@ class Bid {
       createdAt: json['createdAt'] != null
           ? (DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now())
           : DateTime.now(),
-      hasVoiceNote: json['voiceNoteUrl'] != null || json['hasVoiceNote'] == true,
+      hasVoiceNote: (json['voiceNoteUrl']?.toString().isNotEmpty ?? false) ||
+          json['hasVoiceNote'] == true,
+      voiceNoteUrl: json['voiceNoteUrl']?.toString(),
       voiceTranscriptPreview: json['voiceTranscriptPreview']?.toString(),
       includesMaterials: json['includesMaterials'] == true,
       estimatedArrival: json['estimatedArrival']?.toString() ?? '$eta min',

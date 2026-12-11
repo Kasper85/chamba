@@ -37,6 +37,20 @@ class StorageApiService {
     http.Client? httpClient,
   }) : _httpClient = httpClient ?? http.Client();
 
+  /// Infiera el tipo MIME real a partir de la extensión del archivo (L9/L10).
+  static String inferMimeType(String filename) {
+    final lower = filename.toLowerCase();
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    if (lower.endsWith('.heic') || lower.endsWith('.heif')) return 'image/heic';
+    if (lower.endsWith('.m4a')) return 'audio/mp4';
+    if (lower.endsWith('.aac')) return 'audio/aac';
+    if (lower.endsWith('.mp3')) return 'audio/mpeg';
+    if (lower.endsWith('.wav')) return 'audio/wav';
+    if (lower.endsWith('.ogg')) return 'audio/ogg';
+    return 'image/jpeg';
+  }
+
   /// Obtiene URL prefirmada (R2 / S3) desde GET /storage/upload-url
   Future<PresignedUploadData> getPresignedUploadUrl({
     String filename = 'diagnostico.jpg',
@@ -44,9 +58,16 @@ class StorageApiService {
     String folder = 'diagnostics',
     String? token,
   }) async {
-    final query = 'filename=$filename&contentType=$contentType&folder=$folder';
+    final uri = Uri(
+      path: '/api/v1/storage/upload-url',
+      queryParameters: {
+        'filename': filename,
+        'contentType': contentType,
+        'folder': folder,
+      },
+    );
     final response = await apiClient.get(
-      '/api/v1/storage/upload-url?$query',
+      uri.toString(),
       token: token,
     );
 

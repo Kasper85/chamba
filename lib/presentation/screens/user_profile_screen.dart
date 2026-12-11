@@ -231,7 +231,9 @@ class UserProfileScreen extends StatelessWidget {
               context,
               icon: Icons.payment_outlined,
               title: 'Métodos de Pago Preferidos',
-              subtitle: 'Efectivo, Yape y Plin directo (Simulado)',
+              subtitle: appState.preferredPaymentMethod == 'TARJETA_DEMO'
+                  ? 'Tarjeta Débito / Crédito (DEMO)'
+                  : 'Yape / Plin (DEMO)',
               onTap: () => _showPaymentMethodsModal(context),
             ),
             _buildOptionTile(
@@ -574,15 +576,18 @@ class UserProfileScreen extends StatelessWidget {
                 const SizedBox(height: 14),
                 ListTile(
                   leading: const Icon(Icons.qr_code_2, color: Color(0xFF7209B7), size: 28),
-                  title: const Text('Yape / Plin (Simulado)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                  subtitle: const Text('Pago instantáneo y custodia en garantía', style: TextStyle(fontSize: 11.5)),
-                  trailing: const Icon(Icons.check_circle, color: AppColors.secondary),
+                  title: const Text('Yape / Plin (DEMO)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+                  subtitle: const Text('Pago simulado instantáneo y custodia en garantía', style: TextStyle(fontSize: 11.5)),
+                  trailing: appState.preferredPaymentMethod == 'YAPE_PLIN_DEMO'
+                      ? const Icon(Icons.check_circle, color: AppColors.secondary)
+                      : null,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                     side: const BorderSide(color: Color(0x1F202D33)),
                   ),
                   onTap: () async {
-                    Navigator.of(ctx).pop();
+                    final nav = Navigator.of(ctx);
+                    await appState.setPreferredPaymentMethod('YAPE_PLIN_DEMO');
                     final token = appState.authToken;
                     if (!AppConfig.useMockData && token != null) {
                       try {
@@ -594,54 +599,36 @@ class UserProfileScreen extends StatelessWidget {
                         );
                       } catch (_) {}
                     }
+                    nav.pop();
                   },
                 ),
                 const SizedBox(height: 8),
                 ListTile(
                   leading: const Icon(Icons.credit_card, color: AppColors.primary, size: 26),
-                  title: const Text('Tarjeta Débito/Crédito (Simulada)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                  subtitle: const Text('Visa terminada en •••• 4242', style: TextStyle(fontSize: 11.5)),
+                  title: const Text('Tarjeta Débito / Crédito (DEMO)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+                  subtitle: const Text('Pago simulado con tarjeta sin cargo real', style: TextStyle(fontSize: 11.5)),
+                  trailing: appState.preferredPaymentMethod == 'TARJETA_DEMO'
+                      ? const Icon(Icons.check_circle, color: AppColors.secondary)
+                      : null,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                     side: const BorderSide(color: Color(0x1F202D33)),
                   ),
                   onTap: () async {
-                    Navigator.of(ctx).pop();
+                    final nav = Navigator.of(ctx);
+                    await appState.setPreferredPaymentMethod('TARJETA_DEMO');
                     final token = appState.authToken;
                     if (!AppConfig.useMockData && token != null) {
                       try {
                         await appState.profileApi.createPaymentMethod(
                           token: token,
-                          type: 'YAPE',
-                          label: 'Yape / Plin',
+                          type: 'TARJETA',
+                          label: 'Tarjeta Débito / Crédito',
                           isDefault: true,
                         );
                       } catch (_) {}
                     }
-                  },
-                ),
-                const SizedBox(height: 8),
-                ListTile(
-                  leading: const Icon(Icons.payments_outlined, color: AppColors.secondary, size: 26),
-                  title: const Text('Efectivo contra entrega', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                  subtitle: const Text('Pago directo presencial en mano', style: TextStyle(fontSize: 11.5)),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: const BorderSide(color: Color(0x1F202D33)),
-                  ),
-                  onTap: () async {
-                    Navigator.of(ctx).pop();
-                    final token = appState.authToken;
-                    if (!AppConfig.useMockData && token != null) {
-                      try {
-                        await appState.profileApi.createPaymentMethod(
-                          token: token,
-                          type: 'YAPE',
-                          label: 'Yape / Plin',
-                          isDefault: true,
-                        );
-                      } catch (_) {}
-                    }
+                    nav.pop();
                   },
                 ),
               ],

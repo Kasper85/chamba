@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
@@ -8,6 +9,7 @@ import '../../core/widgets/chamba_badge.dart';
 import '../../core/widgets/price_dial_stepper.dart';
 import '../../data/models/job_request.dart';
 import '../../data/models/bid.dart';
+import '../../data/services/api_client.dart';
 import '../state/app_state.dart';
 import '../widgets/bids/received_bid_card.dart';
 import 'worker_profile_detail_screen.dart';
@@ -40,6 +42,8 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
   BidFilter _selectedFilter = BidFilter.all;
 
   // Voice Note Playback state
+  AudioPlayer? _audioPlayer;
+  StreamSubscription<void>? _playerCompleteSub;
   String? _currentlyPlayingBidId;
   int _playbackSecond = 0;
   Timer? _playbackTimer;
@@ -66,41 +70,85 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
   void dispose() {
     widget.appState.leaveJobRoom(_currentJob.id);
     _playbackTimer?.cancel();
+    _playerCompleteSub?.cancel();
+    _audioPlayer?.dispose();
     widget.appState.removeListener(_onStateUpdate);
     super.dispose();
   }
 
-  void _toggleVoicePlayback(Bid bid) {
+  Future<void> _toggleVoicePlayback(Bid bid) async {
     if (_currentlyPlayingBidId == bid.id) {
       _playbackTimer?.cancel();
+      await _audioPlayer?.stop();
+      if (!mounted) return;
       setState(() {
         _currentlyPlayingBidId = null;
         _playbackSecond = 0;
       });
-    } else {
+      return;
+    }
+
+    final url = bid.voiceNoteUrl;
+    if (url == null || url.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Audio no disponible para reproducción.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    _playbackTimer?.cancel();
+    _audioPlayer ??= AudioPlayer();
+    await _audioPlayer!.stop();
+    _playerCompleteSub?.cancel();
+    _playerCompleteSub = _audioPlayer!.onPlayerComplete.listen((_) {
       _playbackTimer?.cancel();
+      if (mounted) {
+        setState(() {
+          _currentlyPlayingBidId = null;
+          _playbackSecond = 0;
+        });
+      }
+    });
+
+    try {
+      await _audioPlayer!.play(UrlSource(url));
+      if (!mounted) return;
       setState(() {
         _currentlyPlayingBidId = bid.id;
         _playbackSecond = 0;
       });
-
-      final totalDuration = bid.voiceDurationSeconds > 0 ? bid.voiceDurationSeconds : 10;
+      final totalDuration = bid.voiceDurationSeconds > 0 ? bid.voiceDurationSeconds : 15;
       _playbackTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-        if (_playbackSecond >= totalDuration) {
+        if (!mounted) {
           timer.cancel();
-          setState(() {
-            _currentlyPlayingBidId = null;
-            _playbackSecond = 0;
-          });
-        } else {
+          return;
+        }
+        if (_playbackSecond < totalDuration) {
           setState(() => _playbackSecond++);
         }
       });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _currentlyPlayingBidId = null;
+        _playbackSecond = 0;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No se pudo reproducir la nota de voz.'),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   }
 
   List<Bid> _getSortedBids(List<Bid> bids) {
-    final list = List<Bid>.from(bids);
+    final list = bids.where((b) => b.status != BidStatus.withdrawn).toList();
     switch (_selectedFilter) {
       case BidFilter.bestRated:
         list.sort((a, b) => b.workerRating.compareTo(a.workerRating));
@@ -308,44 +356,120 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
     );
   }
 
-  Future<void> _executeAcceptAndHold(Bid bid, double agreedPrice, double totalEscrow) async {
+  Future<void> _executeAcceptAndHold(
+    Bid bid,
+    double agreedPrice,
+    double totalEscrow, {
+    String? paymentMethod,
+  }) async {
     try {
-      await widget.appState.holdEscrowFunds(
+      await widget.appState.acceptBid(
         jobId: _currentJob.id,
-        amount: totalEscrow,
+        bidId: bid.id,
+        paymentMethod: paymentMethod,
       );
-    } catch (e) {
+    } on ApiException catch (e) {
       if (!mounted) return;
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Row(
-            children: [
-              Icon(Icons.warning_amber_rounded, color: AppColors.error),
-              SizedBox(width: 8),
-              Text('Saldo insuficiente'),
+      final isInsufficientBalance = e.data is Map &&
+          (e.data['code'] == 'SALDO_INSUFICIENTE' ||
+              e.message.toUpperCase().contains('SALDO INSUFICIENTE'));
+
+      if (isInsufficientBalance) {
+        final dataMap = e.data as Map;
+        final totalReq = (dataMap['totalRequired'] as num?)?.toDouble() ?? totalEscrow;
+        final available = (dataMap['available'] as num?)?.toDouble() ?? 0.0;
+        final missing = (dataMap['missing'] as num?)?.toDouble() ?? (totalReq - available);
+
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Row(
+              children: [
+                Icon(Icons.account_balance_wallet_outlined, color: AppColors.secondary),
+                SizedBox(width: 8),
+                Expanded(child: Text('No tienes saldo suficiente')),
+              ],
+            ),
+            content: Text(
+              'Se requiere retener S/ ${totalReq.toStringAsFixed(2)} (S/ ${agreedPrice.toStringAsFixed(0)} + S/ 2.00 tarifa).\n'
+              'Tu saldo disponible es S/ ${available.toStringAsFixed(2)}.\n\n'
+              '¿Quieres recargar exactamente S/ ${missing.toStringAsFixed(2)} para confirmar la oferta?',
+              style: AppTypography.bodyMd,
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Cancelar', style: TextStyle(color: AppColors.muted)),
+              ),
+              OutlinedButton(
+                onPressed: () {
+                  final altMethod =
+                      widget.appState.preferredPaymentMethod == 'TARJETA_DEMO'
+                          ? 'YAPE_PLIN_DEMO'
+                          : 'TARJETA_DEMO';
+                  Navigator.of(ctx).pop();
+                  _executeAcceptAndHold(
+                    bid,
+                    agreedPrice,
+                    totalEscrow,
+                    paymentMethod: altMethod,
+                  );
+                },
+                child: Text(
+                  widget.appState.preferredPaymentMethod == 'TARJETA_DEMO'
+                      ? 'Yape / Plin (DEMO)'
+                      : 'Tarjeta (DEMO)',
+                ),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor:
+                      widget.appState.preferredPaymentMethod == 'TARJETA_DEMO'
+                          ? AppColors.primary
+                          : const Color(0xFF7209B7),
+                ),
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  _executeAcceptAndHold(
+                    bid,
+                    agreedPrice,
+                    totalEscrow,
+                    paymentMethod: widget.appState.preferredPaymentMethod,
+                  );
+                },
+                child: Text(
+                  widget.appState.preferredPaymentMethod == 'TARJETA_DEMO'
+                      ? 'Tarjeta (DEMO)'
+                      : 'Yape / Plin (DEMO)',
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ),
             ],
           ),
-          content: Text(
-            'No cuentas con saldo suficiente en tu billetera CHAMBA para retener los S/ ${totalEscrow.toStringAsFixed(2)} de garantía en custodia (S/ ${agreedPrice.toStringAsFixed(0)} + S/ 2.00 tarifa).\n\nPor favor recarga saldo antes de confirmar el servicio.',
-            style: AppTypography.bodyMd,
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Entendido'),
-            ),
-          ],
+        );
+      }
+      return;
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error al aceptar la oferta: $e'),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
         ),
       );
       return;
     }
 
     if (!mounted) return;
-    widget.appState.acceptBid(
-      jobId: _currentJob.id,
-      bidId: bid.id,
-    );
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
         builder: (_) => JobTrackingScreen(
@@ -654,6 +778,7 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
                   return ReceivedBidCard(
                     bid: bid,
                     worker: worker,
+                    jobBudget: _currentJob.budget,
                     isPlayingVoice: _currentlyPlayingBidId == bid.id,
                     playbackSecond: _playbackSecond,
                     onViewProfile: () {

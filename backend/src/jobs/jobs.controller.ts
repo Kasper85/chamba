@@ -15,6 +15,8 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { CreateJobDto } from './dto/create-job.dto.js';
 import { CreateBidDto } from './dto/create-bid.dto.js';
 import { CounterBidDto } from './dto/counter-bid.dto.js';
+import { AcceptBidDto } from './dto/accept-bid.dto.js';
+import { VerifyPinDto } from './dto/verify-pin.dto.js';
 import { FindJobsDto } from './dto/find-jobs.dto.js';
 import { UpdateJobPhaseDto } from './dto/update-job-phase.dto.js';
 import { CancelJobDto } from './dto/cancel-job.dto.js';
@@ -86,6 +88,21 @@ export class JobsController {
     return this.jobsService.createBid(user.id, id, dto);
   }
 
+  @Post(':id/bids/:bidId/withdraw')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Retirar una oferta activa del técnico en una chamba (L6)',
+  })
+  @ApiResponse({ status: 200, description: 'Oferta marcada como RETIRADA' })
+  async withdrawBid(
+    @CurrentUser() user: { id: string },
+    @Param('id') id: string,
+    @Param('bidId') bidId: string,
+  ) {
+    return this.jobsService.withdrawBid(user.id, id, bidId);
+  }
+
   @Post(':id/bids/:bidId/counter')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
@@ -106,16 +123,36 @@ export class JobsController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Aceptar una oferta de un técnico',
-    description: 'La chamba pasa a ACEPTADA con una ventana de 15 minutos para depósito de garantía.',
+    summary: 'Aceptar una oferta de un técnico y retener fondos en garantía (L1)',
+    description:
+      'Calcula precio + S/ 2 en servidor, recarga lo faltante si se indica paymentMethod y retiene el Escrow en una sola transacción.',
   })
-  @ApiResponse({ status: 200, description: 'Oferta aceptada y chamba en estado ACEPTADA' })
+  @ApiResponse({ status: 200, description: 'Oferta aceptada, fondos retenidos y chamba en estado ACEPTADA' })
   async acceptBid(
     @CurrentUser() user: { id: string },
     @Param('id') id: string,
     @Param('bidId') bidId: string,
+    @Body() dto?: AcceptBidDto,
   ) {
-    return this.jobsService.acceptBid(user.id, id, bidId);
+    return this.jobsService.acceptBid(user.id, id, bidId, dto?.paymentMethod);
+  }
+
+  @Post(':id/verify-pin')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Validar PIN de seguridad de 4 dígitos en el servidor (L2)',
+    description: 'Solo el chambeador asignado puede validar el PIN. Tras 5 intentos fallidos bloquea por 5 minutos.',
+  })
+  @ApiResponse({ status: 200, description: 'PIN validado correctamente' })
+  @ApiResponse({ status: 400, description: 'PIN incorrecto o bloqueado temporalmente' })
+  @ApiResponse({ status: 403, description: 'Solo el chambeador asignado puede validar el PIN' })
+  async verifyPin(
+    @CurrentUser() user: { id: string },
+    @Param('id') id: string,
+    @Body() dto: VerifyPinDto,
+  ) {
+    return this.jobsService.verifyPin(user.id, id, dto.pin);
   }
 
   @Put(':id/phase')

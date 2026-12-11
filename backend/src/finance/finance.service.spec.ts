@@ -143,7 +143,8 @@ describe('FinanceService (Unit Tests)', () => {
           type: 'HOLD_ESCROW',
           jobRequestId: 'job-202',
         })
-        .mockResolvedValueOnce(null); // not yet released
+        .mockResolvedValueOnce(null) // not yet released
+        .mockResolvedValueOnce(null); // not refunded
 
       mockPrisma.ledgerEntry.create
         .mockResolvedValueOnce({ id: 'entry-release-1', amount: 92.0, type: 'RELEASE_ESCROW' })
@@ -527,6 +528,50 @@ describe('FinanceService (Unit Tests)', () => {
 
       const isValid = service.verifyWebhookSignature(alteredPayload, signature);
       expect(isValid).toBe(false);
+    });
+  });
+
+  describe('L7b: Validaciones estrictas en releaseEscrow y roles en FinanceController', () => {
+    it('rechaza liberar un monto mayor al retenido en custodia', async () => {
+      mockPrisma.wallet.upsert
+        .mockResolvedValueOnce({ id: 'wallet-client', userId: 'client-1' })
+        .mockResolvedValueOnce({ id: 'wallet-worker', userId: 'worker-1' })
+        .mockResolvedValueOnce({ id: 'wallet-platform', userId: 'platform-1' });
+      mockPrisma.user.findFirst.mockResolvedValue({ id: 'platform-1' });
+      mockPrisma.ledgerEntry.findFirst
+        .mockResolvedValueOnce({ id: 'hold-1', type: 'HOLD_ESCROW', amount: -52.0 })
+        .mockResolvedValueOnce(null) // alreadyReleased
+        .mockResolvedValueOnce(null); // alreadyRefunded
+
+      await expect(
+        service.releaseEscrow('client-1', 'worker-1', 'job-l7b-1', 200.0),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rechaza liberar fondos de una chamba ya reembolsada (REFUND)', async () => {
+      mockPrisma.wallet.upsert
+        .mockResolvedValueOnce({ id: 'wallet-client', userId: 'client-1' })
+        .mockResolvedValueOnce({ id: 'wallet-worker', userId: 'worker-1' })
+        .mockResolvedValueOnce({ id: 'wallet-platform', userId: 'platform-1' });
+      mockPrisma.user.findFirst.mockResolvedValue({ id: 'platform-1' });
+      mockPrisma.ledgerEntry.findFirst
+        .mockResolvedValueOnce({ id: 'hold-1', type: 'HOLD_ESCROW', amount: -52.0 })
+        .mockResolvedValueOnce(null) // alreadyReleased
+        .mockResolvedValueOnce({ id: 'refund-1', type: 'REFUND_ESCROW', amount: 52.0 });
+
+      await expect(
+        service.releaseEscrow('client-1', 'worker-1', 'job-l7b-2'),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('restringe escrow/hold, escrow/release y escrow/refund a SUPPORT/ADMIN', async () => {
+      const { FinanceController } = await import('./finance.controller.js');
+      const { ROLES_KEY } = await import('../auth/decorators/roles.decorator.js');
+
+      for (const method of ['holdEscrow', 'releaseEscrow', 'refundEscrow'] as const) {
+        const roles = Reflect.getMetadata(ROLES_KEY, FinanceController.prototype[method]);
+        expect(roles).toEqual(['SUPPORT', 'ADMIN']);
+      }
     });
   });
 });

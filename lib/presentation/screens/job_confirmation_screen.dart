@@ -59,6 +59,7 @@ class _JobConfirmationScreenState extends State<JobConfirmationScreen> {
       }
     });
 
+    widget.appState.joinJobRoom(_job.id);
     widget.appState.addListener(_onStateUpdate);
   }
 
@@ -74,6 +75,7 @@ class _JobConfirmationScreenState extends State<JobConfirmationScreen> {
   @override
   void dispose() {
     _countdownTimer?.cancel();
+    widget.appState.leaveJobRoom(_job.id);
     widget.appState.removeListener(_onStateUpdate);
     super.dispose();
   }
@@ -86,6 +88,29 @@ class _JobConfirmationScreenState extends State<JobConfirmationScreen> {
   }
 
   Future<void> _handleReleasePayment() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Seguro? No se podrá deshacer.'),
+        content: const Text(
+          'Al confirmar tu conformidad, el pago retenido en garantía se liberará definitivamente al especialista.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Sí, liberar pago', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
     setState(() => _isProcessing = true);
     final success = await widget.appState.advanceJobPhase(
       jobId: _job.id,
@@ -120,38 +145,67 @@ class _JobConfirmationScreenState extends State<JobConfirmationScreen> {
   }
 
   Future<void> _handleReportProblem() async {
-    final confirmed = await showDialog<bool>(
+    String reasonDraft = '';
+    String? errorText;
+
+    final reasonText = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('¿Reportar un problema?'),
-        content: const Text(
-          'Al abrir un reporte o reclamo, los fondos retenidos en custodia quedarán congelados '
-          'y soporte revisará las evidencias del servicio con ambas partes en un plazo de 24 a 48 horas.',
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('¿Reportar un problema?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Al abrir una disputa, los fondos en custodia quedarán congelados y soporte revisará el caso en 24–48 horas.',
+                style: TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                maxLines: 3,
+                onChanged: (v) => reasonDraft = v,
+                decoration: InputDecoration(
+                  labelText: 'Motivo del problema *',
+                  hintText: 'Describe qué ocurrió con el trabajo...',
+                  errorText: errorText,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(null),
+              child: const Text('Cancelar'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.sosRed),
+              onPressed: () {
+                final text = reasonDraft.trim();
+                if (text.isEmpty) {
+                  setDialogState(() => errorText = 'El motivo es obligatorio');
+                  return;
+                }
+                Navigator.of(ctx).pop(text);
+              },
+              child: const Text('Abrir Disputa', style: TextStyle(color: Colors.white)),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.sosRed),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Abrir Disputa', style: TextStyle(color: Colors.white)),
-          ),
-        ],
       ),
     );
 
-    if (confirmed == true && mounted) {
+    if (reasonText != null && reasonText.isNotEmpty && mounted) {
       setState(() => _isProcessing = true);
-      final success = await widget.appState.advanceJobPhase(
-        jobId: _job.id,
-        nextPhase: JobStatus.inDispute,
-      );
-      if (!mounted) return;
-      setState(() => _isProcessing = false);
-
-      if (success) {
+      try {
+        await widget.appState.openDispute(
+          jobId: _job.id,
+          reason: 'RECLAMO_CLIENTE',
+          statement: reasonText,
+        );
+        if (!mounted) return;
+        setState(() => _isProcessing = false);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Disputa iniciada. Los fondos han sido congelados para mediación de soporte.'),
@@ -163,8 +217,17 @@ class _JobConfirmationScreenState extends State<JobConfirmationScreen> {
             builder: (ctx) => DisputeDetailScreen(
               appState: widget.appState,
               job: _job.copyWith(status: JobStatus.inDispute),
-              initialReason: 'Disconformidad con el acabado del servicio reportada desde la confirmación.',
+              initialReason: reasonText,
             ),
+          ),
+        );
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _isProcessing = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('No se pudo abrir la disputa: $e'),
+            backgroundColor: AppColors.sosRed,
           ),
         );
       }
