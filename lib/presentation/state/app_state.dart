@@ -10,12 +10,14 @@ import '../../data/models/worker_profile.dart';
 import '../../data/services/ai_api_service.dart';
 import '../../data/services/api_client.dart';
 import '../../data/services/auth_api_service.dart';
+import '../../data/services/chat_api_service.dart';
 import '../../data/services/disputes_api_service.dart';
 import '../../data/services/events_socket_service.dart';
 import '../../data/services/finance_api_service.dart';
 import '../../data/services/jobs_api_service.dart';
 import '../../data/services/local_cache_service.dart';
 import '../../data/services/location_api_service.dart';
+import '../../data/services/profile_api_service.dart';
 import '../../data/services/session_storage.dart';
 import '../../data/services/storage_api_service.dart';
 import 'auth_state.dart';
@@ -32,6 +34,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   final LocationApiService _locationApi;
   final EventsSocketService _eventsSocket;
   final LocalCacheService _localCache;
+  late final ChatApiService _chatApi;
+  late final ProfileApiService _profileApi;
+  final Map<String, Map<String, double>> _liveWorkerLocations = {};
   bool _hasConnectedSocketOnce = false;
   bool _lastKnownSocketConnected = false;
   String _preferredPaymentMethod = 'YAPE_PLIN_DEMO';
@@ -51,6 +56,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     StorageApiService? storageApi,
     AiApiService? aiApi,
     JobsApiService? jobsApi,
+    ChatApiService? chatApi,
+    ProfileApiService? profileApi,
     EventsSocketService? eventsSocket,
     DisputesApiService? disputesApi,
     bool? useMockData,
@@ -70,6 +77,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     final effectiveJobsApi = jobsApi ?? JobsApiService(apiClient: _apiClient);
     final effectiveDisputesApi =
         disputesApi ?? DisputesApiService(apiClient: _apiClient);
+    _chatApi = chatApi ?? ChatApiService(apiClient: _apiClient);
+    _profileApi = profileApi ?? ProfileApiService(apiClient: _apiClient);
 
     // Si se inyecta explícitamente un ApiClient o JobsApiService en tests sin flag,
     // respetamos AppConfig.useMockData salvo que se indique lo contrario.
@@ -94,7 +103,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       useMockData: resolvedMockFlag,
     );
     walletState = WalletState(financeApi: effectiveFinanceApi);
-    chatState = ChatState();
+    chatState = ChatState(chatApi: _chatApi, useMockData: resolvedMockFlag);
 
     authState.addListener(notifyListeners);
     jobsState.addListener(notifyListeners);
@@ -125,6 +134,21 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         onNotification: chatState.addNotification,
       ),
     );
+    _eventsSocket.onChatMessageReceived.listen(chatState.handleIncomingChatMessage);
+    _eventsSocket.onChatMessageUpdated.listen(chatState.handleIncomingChatMessage);
+    _eventsSocket.onWorkerLocationUpdated.listen((data) {
+      final jobId = data['jobRequestId']?.toString();
+      final lat = (data['latitude'] as num?)?.toDouble();
+      final lng = (data['longitude'] as num?)?.toDouble();
+      if (jobId != null && lat != null && lng != null) {
+        _liveWorkerLocations[jobId] = {
+          'latitude': lat,
+          'longitude': lng,
+          'heading': (data['heading'] as num?)?.toDouble() ?? 0.0,
+        };
+        notifyListeners();
+      }
+    });
     _eventsSocket.onJobPhaseUpdated.listen(jobsState.handleIncomingJobPhaseUpdated);
     _eventsSocket.onJobCancelled.listen(jobsState.handleIncomingJobCancelled);
     _eventsSocket.onJobAutoReleased.listen(jobsState.handleIncomingJobAutoReleased);
@@ -184,7 +208,25 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   // --- Delegación de servicios ---
   ApiClient get apiClient => _apiClient;
   LocalCacheService get localCache => _localCache;
+  ChatApiService get chatApi => _chatApi;
+  ProfileApiService get profileApi => _profileApi;
   LocationApiService get locationApi => _locationApi;
+  Map<String, double>? liveWorkerLocationFor(String jobId) =>
+      _liveWorkerLocations[jobId];
+  void emitLiveWorkerLocation({
+    required String jobId,
+    required double latitude,
+    required double longitude,
+    double heading = 0.0,
+  }) =>
+      _eventsSocket.emitUpdateJobLocation(
+        jobRequestId: jobId,
+        latitude: latitude,
+        longitude: longitude,
+        heading: heading,
+      );
+  Future<void> fetchChatMessages(String jobId) =>
+      chatState.fetchMessages(jobId: jobId, token: authState.authToken);
   FinanceApiService get financeApi => walletState.financeApi;
   DisputesApiService get disputesApi => jobsState.disputesApi;
   StorageApiService get storageApi => jobsState.storageApi;
@@ -706,6 +748,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       senderName:
           isFromWorker ? currentWorkerProfile.name : authState.clientName,
       proposalAmount: proposalAmount,
+      token: authState.authToken,
     );
   }
 
@@ -723,6 +766,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           : (authState.currentUser?.id ?? 'client-1'),
       senderName:
           isFromWorker ? currentWorkerProfile.name : authState.clientName,
+      token: authState.authToken,
     );
   }
 
@@ -734,6 +778,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         messageId: messageId,
         jobId: jobId,
         jobs: jobsState.rawJobs,
+        token: authState.authToken,
       );
 
   void rejectInChatCounterOffer({
@@ -750,6 +795,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           : (authState.currentUser?.id ?? 'client-1'),
       senderName:
           isFromWorker ? currentWorkerProfile.name : authState.clientName,
+      token: authState.authToken,
     );
   }
 

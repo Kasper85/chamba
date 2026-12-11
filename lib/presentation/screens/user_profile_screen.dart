@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/chamba_card.dart';
@@ -491,8 +492,23 @@ class UserProfileScreen extends StatelessWidget {
                     side: const BorderSide(color: AppColors.primary),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  onPressed: () {
+                  onPressed: () async {
                     Navigator.of(ctx).pop();
+                    final token = appState.authToken;
+                    if (!AppConfig.useMockData && token != null) {
+                      try {
+                        await appState.profileApi.createAddress(
+                          token: token,
+                          label: 'Nueva Dirección',
+                          address: appState.clientAddress,
+                          district: appState.clientDistrict,
+                          latitude: appState.userLatitude,
+                          longitude: appState.userLongitude,
+                          isDefault: true,
+                        );
+                      } catch (_) {}
+                    }
+                    if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text('📍 Dirección registrada con éxito para Chiclayo.'),
@@ -572,6 +588,17 @@ class UserProfileScreen extends StatelessWidget {
                   onTap: () async {
                     final nav = Navigator.of(ctx);
                     await appState.setPreferredPaymentMethod('YAPE_PLIN_DEMO');
+                    final token = appState.authToken;
+                    if (!AppConfig.useMockData && token != null) {
+                      try {
+                        await appState.profileApi.createPaymentMethod(
+                          token: token,
+                          type: 'YAPE',
+                          label: 'Yape / Plin',
+                          isDefault: true,
+                        );
+                      } catch (_) {}
+                    }
                     nav.pop();
                   },
                 ),
@@ -590,6 +617,17 @@ class UserProfileScreen extends StatelessWidget {
                   onTap: () async {
                     final nav = Navigator.of(ctx);
                     await appState.setPreferredPaymentMethod('TARJETA_DEMO');
+                    final token = appState.authToken;
+                    if (!AppConfig.useMockData && token != null) {
+                      try {
+                        await appState.profileApi.createPaymentMethod(
+                          token: token,
+                          type: 'TARJETA',
+                          label: 'Tarjeta Débito / Crédito',
+                          isDefault: true,
+                        );
+                      } catch (_) {}
+                    }
                     nav.pop();
                   },
                 ),

@@ -13,6 +13,9 @@ class EventsSocketService {
   final _counterOfferController = StreamController<Map<String, dynamic>>.broadcast();
   final _bidAcceptedController = StreamController<Map<String, dynamic>>.broadcast();
   final _newJobAvailableController = StreamController<Map<String, dynamic>>.broadcast();
+  final _chatMessageController = StreamController<Map<String, dynamic>>.broadcast();
+  final _chatMessageUpdatedController = StreamController<Map<String, dynamic>>.broadcast();
+  final _workerLocationController = StreamController<Map<String, dynamic>>.broadcast();
   final _jobPhaseUpdatedController = StreamController<Map<String, dynamic>>.broadcast();
   final _jobCancelledController = StreamController<Map<String, dynamic>>.broadcast();
   final _jobAutoReleasedController = StreamController<Map<String, dynamic>>.broadcast();
@@ -29,6 +32,9 @@ class EventsSocketService {
   Stream<Map<String, dynamic>> get onCounterOfferReceived => _counterOfferController.stream;
   Stream<Map<String, dynamic>> get onBidAccepted => _bidAcceptedController.stream;
   Stream<Map<String, dynamic>> get onNewJobAvailable => _newJobAvailableController.stream;
+  Stream<Map<String, dynamic>> get onChatMessageReceived => _chatMessageController.stream;
+  Stream<Map<String, dynamic>> get onChatMessageUpdated => _chatMessageUpdatedController.stream;
+  Stream<Map<String, dynamic>> get onWorkerLocationUpdated => _workerLocationController.stream;
   Stream<Map<String, dynamic>> get onJobPhaseUpdated => _jobPhaseUpdatedController.stream;
   Stream<Map<String, dynamic>> get onJobCancelled => _jobCancelledController.stream;
   Stream<Map<String, dynamic>> get onJobAutoReleased => _jobAutoReleasedController.stream;
@@ -121,6 +127,24 @@ class EventsSocketService {
       }
     });
 
+    _socket!.on('chatMessageReceived', (data) {
+      if (data is Map) {
+        _chatMessageController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
+    _socket!.on('chatMessageUpdated', (data) {
+      if (data is Map) {
+        _chatMessageUpdatedController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
+    _socket!.on('workerLocationUpdated', (data) {
+      if (data is Map) {
+        _workerLocationController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
     _socket!.on('jobPhaseUpdated', (data) {
       if (data is Map) {
         _jobPhaseUpdatedController.add(Map<String, dynamic>.from(data));
@@ -158,6 +182,22 @@ class EventsSocketService {
     });
 
     _socket!.connect();
+  }
+
+  /// Emite coordenadas GPS en vivo durante EN_CAMINO
+  void emitUpdateJobLocation({
+    required String jobRequestId,
+    required double latitude,
+    required double longitude,
+    double heading = 0.0,
+  }) {
+    if (_socket == null || !_isConnected) return;
+    _socket!.emit('updateJobLocation', {
+      'jobRequestId': jobRequestId,
+      'latitude': latitude,
+      'longitude': longitude,
+      'heading': heading,
+    });
   }
 
   void disconnect() {

@@ -157,4 +157,67 @@ class AuthApiService {
       throw AuthApiException(e.message, e.statusCode, e.data);
     }
   }
+
+  Future<Map<String, dynamic>> forgotPassword({required String email}) async {
+    final res = await _apiClient.post(
+      '/api/v1/auth/forgot-password',
+      body: {'email': email.trim().toLowerCase()},
+    );
+    return (res.data as Map<String, dynamic>?) ?? {};
+  }
+
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    await _apiClient.post(
+      '/api/v1/auth/reset-password',
+      body: {
+        'email': email.trim().toLowerCase(),
+        'code': code.trim(),
+        'newPassword': newPassword,
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>> requestVerification({required String email}) async {
+    final res = await _apiClient.post(
+      '/api/v1/auth/request-verification',
+      body: {'email': email.trim().toLowerCase()},
+    );
+    return (res.data as Map<String, dynamic>?) ?? {};
+  }
+
+  Future<void> verifyEmail({
+    required String email,
+    required String code,
+  }) async {
+    await _apiClient.post(
+      '/api/v1/auth/verify-email',
+      body: {
+        'email': email.trim().toLowerCase(),
+        'code': code.trim(),
+      },
+    );
+  }
+
+  Future<AuthResponse> googleLogin({
+    required String idToken,
+    String? district,
+  }) async {
+    final response = await _apiClient.post(
+      '/api/v1/auth/google',
+      body: {
+        'idToken': idToken,
+        'district': ?district,
+      },
+    );
+    final body = response.data as Map<String, dynamic>;
+    return AuthResponse(
+      user: UserAccount.fromJson(body['user'] as Map<String, dynamic>),
+      accessToken: body['accessToken'] as String,
+      message: body['message'] as String?,
+    );
+  }
 }
