@@ -20,9 +20,12 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController(text: 'ana@chamba.pe');
-  final _passwordController = TextEditingController(text: 'Password123!');
-  final _authApi = AuthApiService();
+  final _emailController =
+      TextEditingController(text: kDebugMode ? 'ana@chamba.pe' : '');
+  final _passwordController =
+      TextEditingController(text: kDebugMode ? 'Password123!' : '');
+  late final AuthApiService _authApi =
+      AuthApiService(apiClient: widget.appState.apiClient);
 
   bool _isLoading = false;
   bool _obscurePassword = true;

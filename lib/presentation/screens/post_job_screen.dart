@@ -698,37 +698,49 @@ class _PostJobScreenState extends State<PostJobScreen> {
     }
 
     setState(() => _isPublishing = true);
-    await Future.delayed(const Duration(milliseconds: 600));
 
-    final newJob = widget.appState.createJobRequest(
-      title: _titleController.text.trim(),
-      categoryId: _selectedCategory.id,
-      categoryName: _selectedCategory.name,
-      description: _descriptionController.text.trim().isEmpty
-          ? '${_isSos ? "🚨 EMERGENCIA SOS: " : ""}Trabajo de ${_selectedCategory.name} en ${_districtController.text.trim()}'
-          : _descriptionController.text.trim(),
-      budget: _proposedBudget,
-      district: _districtController.text.trim(),
-      address: _addressController.text.trim(),
-      urgency: _selectedUrgency,
-      latitude: _selectedLat,
-      longitude: _selectedLng,
-      reference: _referenceController.text.trim(),
-      isSos: _isSos,
-      urgencyMultiplier: _isSos ? 1.35 : 1.0,
-    );
+    try {
+      final newJob = await widget.appState.publishJob(
+        title: _titleController.text.trim(),
+        categoryId: _selectedCategory.id,
+        categoryName: _selectedCategory.name,
+        description: _descriptionController.text.trim().isEmpty
+            ? '${_isSos ? "🚨 EMERGENCIA SOS: " : ""}Trabajo de ${_selectedCategory.name} en ${_districtController.text.trim()}'
+            : _descriptionController.text.trim(),
+        budget: _proposedBudget,
+        district: _districtController.text.trim(),
+        address: _addressController.text.trim(),
+        urgency: _selectedUrgency,
+        latitude: _selectedLat,
+        longitude: _selectedLng,
+        reference: _referenceController.text.trim(),
+        isSos: _isSos,
+        urgencyMultiplier: _isSos ? 1.35 : 1.0,
+      );
 
-    if (!mounted) return;
-    setState(() => _isPublishing = false);
+      if (!mounted) return;
+      setState(() => _isPublishing = false);
 
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) => ReceivedBidsScreen(
-          appState: widget.appState,
-          job: newJob,
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => ReceivedBidsScreen(
+            appState: widget.appState,
+            job: newJob,
+          ),
         ),
-      ),
-    );
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isPublishing = false);
+      final msg = e.toString().replaceFirst('ApiException: ', '').replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(msg.isNotEmpty ? msg : 'No se pudo publicar la solicitud. Intenta nuevamente.'),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   @override

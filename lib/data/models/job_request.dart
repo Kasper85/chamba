@@ -51,7 +51,7 @@ extension JobStatusExtension on JobStatus {
       case JobStatus.negotiating:
         return 'Negociando Ofertas';
       case JobStatus.accepted:
-        return 'Oferta Aceptada (Pendiente Depósito)';
+        return 'Oferta Aceptada (Pago Retenido)';
       case JobStatus.onTheWay:
         return 'Especialista en Camino';
       case JobStatus.onSite:
@@ -220,20 +220,39 @@ class JobRequest {
     );
   }
 
+  static double _parseDouble(dynamic value, [double fallback = 0.0]) {
+    if (value is num) return value.toDouble();
+    if (value != null) {
+      final parsed = double.tryParse(value.toString().trim());
+      if (parsed != null) return parsed;
+    }
+    return fallback;
+  }
+
   factory JobRequest.fromJson(Map<String, dynamic> json) {
+    final parsedBudget = _parseDouble(
+      json['agreedPrice'] ?? json['budget'],
+      0.0,
+    );
+    final workerMap = json['worker'] is Map ? json['worker'] as Map : null;
+    final workerUserMap =
+        workerMap != null && workerMap['user'] is Map ? workerMap['user'] as Map : null;
+    final resolvedWorkerName = json['workerName'] as String? ??
+        workerUserMap?['fullName']?.toString();
+
     return JobRequest(
       id: json['id'] as String? ?? '',
       title: json['title'] as String? ?? '',
       categoryId: json['categoryId'] as String? ?? 'cat-general',
       categoryName: json['categoryName'] as String? ?? json['category'] as String? ?? 'General',
       description: json['description'] as String? ?? '',
-      budget: (json['budget'] as num?)?.toDouble() ?? 0.0,
+      budget: parsedBudget,
       district: json['district'] as String? ?? 'Chiclayo',
       address: json['address'] as String? ?? 'Chiclayo, Perú',
-      latitude: (json['latitude'] as num?)?.toDouble() ?? -6.7760,
-      longitude: (json['longitude'] as num?)?.toDouble() ?? -79.8436,
+      latitude: _parseDouble(json['latitude'], -6.7760),
+      longitude: _parseDouble(json['longitude'], -79.8436),
       reference: json['reference'] as String? ?? '',
-      distanceKm: (json['distanceKm'] as num?)?.toDouble() ?? 1.5,
+      distanceKm: _parseDouble(json['distanceKm'], 1.5),
       urgency: json['urgency'] as String? ?? 'Media',
       status: json['status'] != null
           ? JobStateMachine.fromBackendName(json['status'].toString())
@@ -252,16 +271,16 @@ class JobRequest {
           : const [],
       acceptedBidId: json['acceptedBidId'] as String?,
       workerId: json['workerId'] as String?,
-      workerName: json['workerName'] as String?,
+      workerName: resolvedWorkerName,
       paymentMethod: json['paymentMethod'] as String?,
-      rating: json['rating'] as int?,
+      rating: (json['rating'] as num?)?.toInt(),
       reviewComment: json['reviewComment'] as String?,
       isPaid: json['isPaid'] as bool? ?? false,
       isSos: json['isSos'] as bool? ?? false,
       sosExpiresAt: json['sosExpiresAt'] != null
           ? DateTime.tryParse(json['sosExpiresAt'].toString())
           : null,
-      urgencyMultiplier: (json['urgencyMultiplier'] as num?)?.toDouble() ?? 1.0,
+      urgencyMultiplier: _parseDouble(json['urgencyMultiplier'], 1.0),
       securityPin: json['securityPin'] as String? ?? '',
       isPinVerified: json['isPinVerified'] as bool? ?? false,
       escrowStatus: json['escrowStatus'] != null

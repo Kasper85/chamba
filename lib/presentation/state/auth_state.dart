@@ -243,6 +243,7 @@ class AuthState extends ChangeNotifier {
         lng: _userLongitude,
         radiusKm: _nearbyRadiusKm,
         specialty: _selectedNearbySpecialty,
+        token: _authToken,
       );
       _nearbyWorkers = workers;
       _hasFetchedNearbyWorkers = true;

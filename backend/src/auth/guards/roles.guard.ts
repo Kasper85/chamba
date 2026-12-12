@@ -34,11 +34,8 @@ export class RolesGuard implements CanActivate {
       return true;
     }
 
-    // 2. Verificación de respaldo por correos o IDs de soporte en variables de entorno
-    const supportEmailsRaw = this.configService.get<string>(
-      'SUPPORT_EMAILS',
-      'soporte@chamba.pe,admin@chamba.pe',
-    );
+    // 2. Verificación de respaldo por correos o IDs de soporte en variables de entorno (sin defaults hardcodeados)
+    const supportEmailsRaw = this.configService.get<string>('SUPPORT_EMAILS', '');
     const supportEmails = supportEmailsRaw
       .split(',')
       .map((e) => e.trim().toLowerCase())

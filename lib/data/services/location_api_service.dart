@@ -16,6 +16,7 @@ class LocationApiService {
     required double lng,
     double radiusKm = 15.0,
     String? specialty,
+    String? token,
   }) async {
     final queryParams = <String, String>{
       'lat': lat.toString(),
@@ -30,6 +31,7 @@ class LocationApiService {
     final response = await apiClient.get(
       '/api/v1/location/nearby',
       queryParams: queryParams,
+      token: token,
     );
 
     final data = response.data is Map<String, dynamic>

@@ -99,5 +99,15 @@ describe('LocationController (Unit Tests)', () => {
       expect(result.searchCenter.radiusKm).toBe(12);
       expect(result.searchCenter.specialty).toBe('Electricidad');
     });
+
+    it('debe exigir JwtAuthGuard en GET /location/nearby por privacidad', async () => {
+      const { GUARDS_METADATA } = await import('@nestjs/common/constants.js');
+      const guards = Reflect.getMetadata(
+        GUARDS_METADATA,
+        LocationController.prototype.findNearbyWorkers,
+      );
+      expect(guards).toBeDefined();
+      expect(guards.length).toBeGreaterThan(0);
+    });
   });
 });

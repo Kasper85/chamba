@@ -38,24 +38,35 @@ class _RatingReceiptScreenState extends State<RatingReceiptScreen> {
   Future<void> _handleSubmitRating() async {
     setState(() => _isSubmitting = true);
 
-    await widget.appState.submitRating(
-      jobId: widget.job.id,
-      stars: _stars,
-      comment: _commentController.text.trim(),
-      tipAmount: _tipAmount,
-    );
+    try {
+      await widget.appState.submitRating(
+        jobId: widget.job.id,
+        stars: _stars,
+        comment: _commentController.text.trim(),
+        tipAmount: _tipAmount,
+      );
 
-    if (!mounted) return;
-    setState(() => _isSubmitting = false);
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('¡Gracias por tu calificación! Tu recibo ha sido guardado.'),
-        backgroundColor: AppColors.secondary,
-      ),
-    );
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('¡Gracias por tu calificación! Tu recibo ha sido guardado.'),
+          backgroundColor: AppColors.secondary,
+        ),
+      );
 
-    Navigator.of(context).pop();
+      Navigator.of(context).pop();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('No se pudo guardar la calificación: $e'),
+          backgroundColor: AppColors.sosRed,
+        ),
+      );
+    }
   }
 
   @override

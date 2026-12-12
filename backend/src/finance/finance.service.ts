@@ -332,9 +332,9 @@ export class FinanceService {
     jobRequestId: string,
     isWorkerOnTheWay: boolean = false,
     workerUserId?: string,
+    externalTx?: Prisma.TransactionClient,
   ) {
-    return this.prisma.$transaction(
-      async (tx) => {
+    const runInTx = async (tx: Prisma.TransactionClient) => {
         const clientWallet = await this.getOrCreateWallet(clientId, tx);
         let workerWallet: any = null;
         if (isWorkerOnTheWay && workerUserId) {
@@ -428,11 +428,15 @@ export class FinanceService {
           refundAmount,
           compensation,
         };
-      },
-      {
-        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-      },
-    );
+    };
+
+    if (externalTx) {
+      return runInTx(externalTx);
+    }
+
+    return this.prisma.$transaction(runInTx, {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    });
   }
 
   /**
@@ -449,9 +453,9 @@ export class FinanceService {
     jobRequestId: string,
     verdict: string,
     workerSplitPercent: number = 50,
+    externalTx?: Prisma.TransactionClient,
   ) {
-    return this.prisma.$transaction(
-      async (tx) => {
+    const runInTx = async (tx: Prisma.TransactionClient) => {
         const clientWallet = await this.getOrCreateWallet(clientId, tx);
         const workerWallet = await this.getOrCreateWallet(workerUserId, tx);
         const platformWallet = await this.getOrCreatePlatformWallet(tx);
@@ -638,11 +642,102 @@ export class FinanceService {
           commission,
           serviceFee,
         };
-      },
-      {
-        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-      },
-    );
+    };
+
+    if (externalTx) {
+      return runInTx(externalTx);
+    }
+
+    return this.prisma.$transaction(runInTx, {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    });
+  }
+
+  /**
+   * Transfiere una propina idempotente desde el cliente hacia el técnico dentro del ledger.
+   * Garantiza saldo no negativo en la billetera del cliente y una sola propina por chamba.
+   */
+  async transferTip(
+    clientId: string,
+    workerUserId: string,
+    jobRequestId: string,
+    tipAmount: number,
+    externalTx?: Prisma.TransactionClient,
+  ) {
+    const normalizedTip = Number(tipAmount.toFixed(2));
+    if (!Number.isFinite(normalizedTip) || normalizedTip <= 0) {
+      throw new BadRequestException('El monto de propina debe ser mayor a S/ 0.00');
+    }
+
+    const runInTx = async (tx: Prisma.TransactionClient) => {
+      const clientWallet = await this.getOrCreateWallet(clientId, tx);
+      const workerWallet = await this.getOrCreateWallet(workerUserId, tx);
+
+      const walletIds = [clientWallet.id, workerWallet.id].sort();
+      for (const wId of walletIds) {
+        await tx.$queryRaw`SELECT id FROM "wallets" WHERE id = ${wId} FOR UPDATE`;
+      }
+
+      const existingTip = await tx.ledgerEntry.findFirst({
+        where: {
+          walletId: clientWallet.id,
+          jobRequestId,
+          type: 'TIP',
+        },
+      });
+      if (existingTip) {
+        throw new ConflictException(
+          `Ya se registró una propina en el libro mayor para la chamba #${jobRequestId}`,
+        );
+      }
+
+      const balanceResult = await tx.$queryRaw<{ balance: number }[]>`
+        SELECT COALESCE(SUM(amount), 0)::float AS balance
+        FROM "ledger_entries"
+        WHERE wallet_id = ${clientWallet.id}
+      `;
+      const availableBalance = balanceResult[0]?.balance ?? 0;
+      if (availableBalance < normalizedTip) {
+        throw new BadRequestException(
+          `Saldo insuficiente para otorgar la propina de S/ ${normalizedTip.toFixed(2)}. Disponible: S/ ${availableBalance.toFixed(2)}.`,
+        );
+      }
+
+      await tx.ledgerEntry.create({
+        data: {
+          walletId: clientWallet.id,
+          amount: -normalizedTip,
+          type: 'TIP',
+          jobRequestId,
+          description: `Propina otorgada al técnico por chamba #${jobRequestId}`,
+        },
+      });
+
+      const workerTipEntry = await tx.ledgerEntry.create({
+        data: {
+          walletId: workerWallet.id,
+          amount: normalizedTip,
+          type: 'TIP',
+          jobRequestId,
+          description: `Propina recibida del cliente por chamba #${jobRequestId}`,
+        },
+      });
+
+      return {
+        success: true,
+        tipEntryId: workerTipEntry.id,
+        tipAmount: normalizedTip,
+        jobRequestId,
+      };
+    };
+
+    if (externalTx) {
+      return runInTx(externalTx);
+    }
+
+    return this.prisma.$transaction(runInTx, {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    });
   }
 
   /**
@@ -897,10 +992,11 @@ export class FinanceService {
       return false;
     }
 
-    const secret = this.configService.get<string>(
-      'WEBHOOK_SECRET',
-      'chamba_culqi_webhook_secret_key_2026',
-    );
+    const secret = (this.configService.get<string>('WEBHOOK_SECRET', '') ?? '').trim();
+    if (!secret || secret.length < 16) {
+      this.logger.error('WEBHOOK_SECRET no configurado o demasiado corto; rechazando webhook.');
+      return false;
+    }
 
     const computedSignature = crypto
       .createHmac('sha256', secret)
@@ -932,6 +1028,23 @@ export class FinanceService {
 
     if (dto.event === 'payment.succeeded') {
       const { userId, amount, jobRequestId, autoHoldEscrow, transactionId } = dto.data;
+
+      // Guard de idempotencia estricto por transactionId para evitar doble abono por reintentos
+      const alreadyProcessed = await this.prisma.ledgerEntry.findFirst({
+        where: {
+          type: 'DEPOSIT',
+          description: { contains: `(Tx #${transactionId})` },
+        },
+      });
+      if (alreadyProcessed) {
+        return {
+          success: true,
+          idempotent: true,
+          processedEvent: dto.event,
+          transactionId,
+          message: 'Evento de pago ya procesado previamente',
+        };
+      }
 
       // 1. Acreditar saldo a la billetera del cliente
       const depositResult = await this.depositFunds(

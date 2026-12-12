@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import '../../core/config/app_config.dart';
 
 /// Excepción tipada para errores de la API HTTP de CHAMBA.
 class ApiException implements Exception {
@@ -54,9 +55,9 @@ class ApiClient {
   final void Function()? onUnauthorized;
   final Duration defaultTimeout;
 
-  /// Interruptor global configurable en tiempo de compilación.
+  /// Interruptor global configurable en tiempo de compilación (fuente única en [AppConfig]).
   /// Si es false, cualquier fallo de API se reporta con opción de reintentar (nunca cae a mocks en silencio).
-  static const bool useMocks = bool.fromEnvironment('USE_MOCKS', defaultValue: false);
+  static bool get useMocks => AppConfig.useMockData;
 
   ApiClient({
     String? baseUrl,

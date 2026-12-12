@@ -26,7 +26,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _customDistrictController = TextEditingController();
   String _selectedDistrict = 'Lima - Miraflores';
 
-  final _authApi = AuthApiService();
+  late final AuthApiService _authApi =
+      AuthApiService(apiClient: widget.appState.apiClient);
   bool _isLoading = false;
   bool _obscurePassword = true;
   bool _obscureConfirm = true;

@@ -118,8 +118,18 @@ class _ClientJobTrackingViewState extends State<ClientJobTrackingView> {
             TextButton(
               onPressed: () async {
                 Navigator.of(ctx).pop();
-                await widget.appState.cancelJob(_job.id, isWorkerDelay: true);
-                if (mounted) {
+                try {
+                  final ok = await widget.appState.cancelJob(_job.id, isWorkerDelay: true);
+                  if (!mounted) return;
+                  if (!ok) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('No fue posible cancelar la solicitud en este estado.'),
+                        backgroundColor: AppColors.sosRed,
+                      ),
+                    );
+                    return;
+                  }
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text('Cancelación por retraso del técnico: Reembolso total procesado e incidente registrado.'),
@@ -127,6 +137,15 @@ class _ClientJobTrackingViewState extends State<ClientJobTrackingView> {
                     ),
                   );
                   Navigator.of(context).pop();
+                } catch (e) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('No se pudo procesar la cancelación: $e'),
+                        backgroundColor: AppColors.sosRed,
+                      ),
+                    );
+                  }
                 }
               },
               child: const Text('Técnico no llegó (>30m)', style: TextStyle(color: AppColors.sosRed)),
@@ -136,8 +155,18 @@ class _ClientJobTrackingViewState extends State<ClientJobTrackingView> {
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.sosRed),
             onPressed: () async {
               Navigator.of(ctx).pop();
-              await widget.appState.cancelJob(_job.id, isWorkerDelay: false);
-              if (mounted) {
+              try {
+                final ok = await widget.appState.cancelJob(_job.id, isWorkerDelay: false);
+                if (!mounted) return;
+                if (!ok) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('No fue posible cancelar la solicitud en este estado.'),
+                      backgroundColor: AppColors.sosRed,
+                    ),
+                  );
+                  return;
+                }
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(isEnCamino
@@ -147,6 +176,15 @@ class _ClientJobTrackingViewState extends State<ClientJobTrackingView> {
                   ),
                 );
                 Navigator.of(context).pop();
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('No se pudo procesar la cancelación: $e'),
+                      backgroundColor: AppColors.sosRed,
+                    ),
+                  );
+                }
               }
             },
             child: const Text('Cancelar', style: TextStyle(color: Colors.white)),
@@ -388,34 +426,69 @@ class _ClientJobTrackingViewState extends State<ClientJobTrackingView> {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        const Icon(Icons.star_rounded, size: 16, color: Colors.amber),
-                        const SizedBox(width: 4),
-                        Text(
-                          '4.9 (42 chambas)',
-                          style: AppTypography.labelSm.copyWith(
-                            color: AppColors.muted,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.tertiary.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            'DNI Verificado',
-                            style: AppTypography.labelSm.copyWith(
-                              color: AppColors.tertiary,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 10,
-                            ),
-                          ),
-                        ),
-                      ],
+                    Builder(
+                      builder: (_) {
+                        final matchedWorker = widget.appState.workers
+                            .where((w) => w.id == _job.workerId)
+                            .firstOrNull;
+                        final matchedBid = _job.bids
+                            .where((b) => b.workerId == _job.workerId)
+                            .firstOrNull;
+                        final double? ratingValue =
+                            matchedWorker?.rating ?? matchedBid?.workerRating;
+                        final int? completedValue =
+                            matchedWorker?.completedJobs ??
+                                matchedBid?.workerCompletedJobs;
+                        final bool isVerified =
+                            matchedWorker?.isVerified ??
+                                matchedBid?.isWorkerVerified ??
+                                false;
+
+                        return Row(
+                          children: [
+                            if (ratingValue != null && completedValue != null) ...[
+                              const Icon(Icons.star_rounded,
+                                  size: 16, color: Colors.amber),
+                              const SizedBox(width: 4),
+                              Text(
+                                '${ratingValue.toStringAsFixed(1)} ($completedValue chambas)',
+                                style: AppTypography.labelSm.copyWith(
+                                  color: AppColors.muted,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ] else ...[
+                              Text(
+                                'Técnico asignado',
+                                style: AppTypography.labelSm.copyWith(
+                                  color: AppColors.muted,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                            if (isVerified) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color:
+                                      AppColors.tertiary.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  'Cuenta Activa',
+                                  style: AppTypography.labelSm.copyWith(
+                                    color: AppColors.tertiary,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 10,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        );
+                      },
                     ),
                   ],
                 ),
@@ -467,7 +540,8 @@ class _ClientJobTrackingViewState extends State<ClientJobTrackingView> {
   }
 
   Widget _buildSecurityPinCard() {
-    final pinDigits = _job.securityPin.isNotEmpty ? _job.securityPin.split('') : ['4', '8', '2', '1'];
+    final pinDigits =
+        _job.securityPin.isNotEmpty ? _job.securityPin.split('') : ['-', '-', '-', '-'];
 
     return Container(
       padding: const EdgeInsets.all(20),

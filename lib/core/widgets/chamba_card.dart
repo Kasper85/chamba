@@ -59,8 +59,14 @@ class ChambaCard extends StatelessWidget {
 
     return Container(
       decoration: decoration,
-      padding: padding,
-      child: child,
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(borderRadius),
+        child: Padding(
+          padding: padding ?? EdgeInsets.zero,
+          child: child,
+        ),
+      ),
     );
   }
 }

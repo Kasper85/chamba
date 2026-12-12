@@ -4,6 +4,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { EventsGateway } from './events.gateway.js';
 import { WsJwtGuard } from './guards/ws-jwt.guard.js';
 import { RedisModule } from '../redis/redis.module.js';
+import { getJwtSecret } from '../common/jwt-secret.js';
 
 @Module({
   imports: [
@@ -12,10 +13,7 @@ import { RedisModule } from '../redis/redis.module.js';
     JwtModule.registerAsync({
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => ({
-        secret: configService.get<string>(
-          'JWT_SECRET',
-          'chamba_desarrollo_secreto_super_seguro_jwt_2026',
-        ),
+        secret: getJwtSecret(configService),
         signOptions: {
           expiresIn: configService.get<string>('JWT_EXPIRES_IN', '7d') as any,
         },

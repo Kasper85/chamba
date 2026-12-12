@@ -17,6 +17,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { SendBidDto } from './dto/send-bid.dto.js';
 import { JoinJobRoomDto } from './dto/join-job-room.dto.js';
 import { WsJwtGuard } from './guards/ws-jwt.guard.js';
+import { getJwtSecret } from '../common/jwt-secret.js';
 
 export interface AuthenticatedUserPayload {
   sub: string;
@@ -73,12 +74,22 @@ export class EventsGateway
         return;
       }
 
-      const secret = this.configService.get<string>(
-        'JWT_SECRET',
-        'chamba_desarrollo_secreto_super_seguro_jwt_2026',
-      );
+      const secret = getJwtSecret(this.configService);
 
       const payload = this.jwtService.verify<AuthenticatedUserPayload>(rawToken, { secret });
+
+      if (typeof (this.prisma as any)?.user?.findUnique === 'function') {
+        const dbUser = await this.prisma!.user.findUnique({
+          where: { id: payload.sub },
+          select: { status: true },
+        });
+        if (!dbUser || dbUser.status !== 'ACTIVE') {
+          this.logger.warn(`Conexión rechazada: usuario ${payload.sub} inactivo o suspendido.`);
+          client.disconnect(true);
+          return;
+        }
+      }
+
       client.data.user = payload;
       const userId = payload.sub;
 
@@ -118,6 +129,7 @@ export class EventsGateway
    * - En fases posteriores: solo el cliente creador, el técnico asignado o soporte.
    */
   @SubscribeMessage('joinJobRoom')
+  @UseGuards(WsJwtGuard)
   async handleJoinJobRoom(
     @ConnectedSocket() client: Socket,
     @MessageBody() dto: JoinJobRoomDto,
@@ -187,6 +199,7 @@ export class EventsGateway
    * Desuscribe el socket de la sala de la solicitud.
    */
   @SubscribeMessage('leaveJobRoom')
+  @UseGuards(WsJwtGuard)
   async handleLeaveJobRoom(
     @ConnectedSocket() client: Socket,
     @MessageBody() dto: JoinJobRoomDto,
@@ -215,6 +228,32 @@ export class EventsGateway
     @MessageBody() dto: SendBidDto,
   ) {
     const user = client.data?.user as AuthenticatedUserPayload;
+    const userId = user?.sub;
+
+    if (this.prisma && userId) {
+      const workerProfile = await this.prisma.workerProfile?.findUnique({
+        where: { userId },
+      });
+      if (!workerProfile) {
+        client.emit('error', { message: 'Solo técnicos registrados pueden enviar ofertas' });
+        return { success: false, error: 'No autorizado' };
+      }
+
+      const job = await this.prisma.jobRequest.findUnique({
+        where: { id: dto.jobRequestId },
+      });
+      if (
+        !job ||
+        job.clientId === userId ||
+        (job.status !== 'BUSCANDO' && job.status !== 'NEGOCIANDO')
+      ) {
+        client.emit('error', {
+          message: 'No estás autorizado para ofertar en esta chamba o ya no recibe ofertas',
+        });
+        return { success: false, error: 'No autorizado' };
+      }
+    }
+
     const room = `job:${dto.jobRequestId}`;
 
     const bidData = {
@@ -275,10 +314,28 @@ export class EventsGateway
       if (job) {
         const isClient = job.clientId === userId;
         const workerUserId = job.worker?.userId || job.worker?.user?.id;
-        const isWorker = workerUserId === userId || job.workerId === userId;
+        const isAssignedWorker = workerUserId === userId || job.workerId === userId;
         const isSupport = user?.role === 'SUPPORT' || user?.role === 'ADMIN';
 
-        if (!isClient && !isWorker && !isSupport) {
+        let isBidder = false;
+        if (
+          !isClient &&
+          !isAssignedWorker &&
+          !isSupport &&
+          typeof (this.prisma as any).bid?.findFirst === 'function'
+        ) {
+          const workerProfile = await this.prisma.workerProfile?.findUnique({
+            where: { userId },
+          });
+          if (workerProfile) {
+            const existingBid = await this.prisma.bid.findFirst({
+              where: { jobRequestId: payload.jobRequestId, workerId: workerProfile.id },
+            });
+            isBidder = Boolean(existingBid);
+          }
+        }
+
+        if (!isClient && !isAssignedWorker && !isBidder && !isSupport) {
           client.emit('error', { message: 'No tienes permiso para contraofertar en esta chamba' });
           return { success: false, error: 'No autorizado' };
         }

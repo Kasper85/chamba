@@ -574,4 +574,51 @@ describe('FinanceService (Unit Tests)', () => {
       }
     });
   });
+
+  describe('Regresiones Sección B (Webhooks sin secreto fallback e idempotencia + Propinas)', () => {
+    it('verifyWebhookSignature rechaza si WEBHOOK_SECRET está ausente o vacío', () => {
+      mockConfigService.get.mockReturnValueOnce('');
+      const payload = JSON.stringify({ event: 'payment.succeeded', amount: 50 });
+      const sig = crypto.createHmac('sha256', 'chamba_culqi_webhook_secret_key_2026').update(payload).digest('hex');
+
+      expect(service.verifyWebhookSignature(payload, sig)).toBe(false);
+    });
+
+    it('processPaymentWebhook omite evento duplicado por transactionId', async () => {
+      const dto = {
+        event: 'payment.succeeded',
+        data: {
+          transactionId: 'tx-dup-1',
+          userId: 'client-1',
+          amount: 50,
+        },
+      };
+      const rawPayload = JSON.stringify(dto);
+      const validSig = crypto
+        .createHmac('sha256', 'test_webhook_secret_key_123')
+        .update(rawPayload)
+        .digest('hex');
+      mockPrisma.ledgerEntry.findFirst.mockResolvedValueOnce({ id: 'dep-1', type: 'DEPOSIT' });
+
+      const res = await service.processPaymentWebhook(dto as any, rawPayload, validSig);
+
+      expect(res.success).toBe(true);
+      expect((res as any).idempotent).toBe(true);
+    });
+
+    it('transferTip rechaza si el cliente tiene saldo insuficiente o ya otorgó propina', async () => {
+      mockPrisma.wallet.upsert
+        .mockResolvedValueOnce(mockWallet)
+        .mockResolvedValueOnce(mockWorkerWallet);
+      mockPrisma.ledgerEntry.findFirst.mockResolvedValueOnce(null);
+      mockPrisma.$queryRaw
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ balance: 5.0 }]);
+
+      await expect(
+        service.transferTip('user-client-1', 'user-worker-1', 'job-tip-1', 15.0),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
 });

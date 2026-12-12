@@ -28,6 +28,13 @@ class _ClientShellState extends State<ClientShell> {
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          !widget.appState.authState.useMockData &&
+          widget.appState.authToken != null) {
+        widget.appState.fetchJobs(silent: true);
+      }
+    });
   }
 
   @override

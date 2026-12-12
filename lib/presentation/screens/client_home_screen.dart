@@ -15,6 +15,7 @@ import '../widgets/client_home/client_active_job_card.dart';
 import 'post_job_screen.dart';
 import 'received_bids_screen.dart';
 import 'job_tracking_screen.dart';
+import 'dispute_detail_screen.dart';
 import 'worker_profile_detail_screen.dart';
 
 class ClientHomeScreen extends StatefulWidget {
@@ -97,7 +98,13 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       backgroundColor: AppColors.canvas,
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: _detectLocationAndFetchNearby,
+          onRefresh: () async {
+            await Future.wait([
+              _detectLocationAndFetchNearby(),
+              if (!_appState.authState.useMockData && _appState.authToken != null)
+                _appState.fetchJobs(silent: true),
+            ]);
+          },
           color: AppColors.secondary,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -326,7 +333,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                 ),
                 const SizedBox(height: 14),
                 ...activeJobs.map((job) {
-                  final isOnTheWayOrActive = job.status == JobStatus.onTheWay ||
+                  final isOnTheWayOrActive = job.status == JobStatus.accepted ||
+                      job.status == JobStatus.onTheWay ||
                       job.status == JobStatus.onSite ||
                       job.status == JobStatus.inProgress ||
                       job.status == JobStatus.forConfirmation;
@@ -334,7 +342,13 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                     job: job,
                     onTap: () {
                       _appState.setActiveJob(job.id);
-                      if (isOnTheWayOrActive) {
+                      if (job.status == JobStatus.inDispute) {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => DisputeDetailScreen(appState: _appState, job: job),
+                          ),
+                        );
+                      } else if (isOnTheWayOrActive || job.status == JobStatus.completed) {
                         Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => JobTrackingScreen(appState: _appState, job: job),

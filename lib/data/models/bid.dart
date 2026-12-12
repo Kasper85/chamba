@@ -150,7 +150,8 @@ class Bid {
       workerCompletedJobs: (worker?['completedJobs'] as num?)?.toInt() ??
           (json['workerCompletedJobs'] as num?)?.toInt() ??
           0,
-      isWorkerVerified: true,
+      isWorkerVerified: json['isWorkerVerified'] == true ||
+          workerUser?['status']?.toString().toUpperCase() == 'ACTIVE',
       amount: amount,
       counterAmount: counterAmount,
       status: bidStatus,

@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { DisputesService } from './disputes.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EventsGateway } from '../events/events.gateway.js';
@@ -30,6 +30,9 @@ describe('DisputesService (Unit Tests — ALCANCE.md §5, §8 L7)', () => {
     },
     ledgerEntry: {
       findFirst: vi.fn(),
+    },
+    workerProfile: {
+      update: vi.fn(),
     },
     $transaction: vi.fn((callback) => callback(mockPrismaService)),
   };
@@ -220,6 +223,7 @@ describe('DisputesService (Unit Tests — ALCANCE.md §5, §8 L7)', () => {
         'job-disp-101',
         DisputeVerdict.RELEASE_WORKER,
         50,
+        mockPrismaService,
       );
       expect(res.dispute.status).toBe('RESUELTA_TRABAJADOR');
       expect(res.resolvedBy.email).toBe('soporte@chamba.pe');
@@ -261,6 +265,7 @@ describe('DisputesService (Unit Tests — ALCANCE.md §5, §8 L7)', () => {
         'job-disp-101',
         DisputeVerdict.REFUND_CLIENT,
         50,
+        mockPrismaService,
       );
       expect(res.dispute.status).toBe('RESUELTA_CLIENTE');
     });
@@ -302,6 +307,7 @@ describe('DisputesService (Unit Tests — ALCANCE.md §5, §8 L7)', () => {
         'job-disp-101',
         DisputeVerdict.SPLIT,
         50,
+        mockPrismaService,
       );
       expect(res.dispute.status).toBe('RESUELTA_DIVIDIDA');
       expect(res.settlement.refundClient).toBe(25.0);
@@ -480,6 +486,38 @@ describe('DisputesService (Unit Tests — ALCANCE.md §5, §8 L7)', () => {
 
       expect(res.dispute.openedBy.email).toBe('ana@chamba.pe');
       expect(res.resolvedBy.email).toBe('soporte@chamba.pe');
+    });
+  });
+
+  describe('Regresiones Sección B (Validación de estado y doble resolución)', () => {
+    it('openDispute rechaza abrir disputa desde estado BUSCANDO', async () => {
+      mockPrismaService.jobRequest.findUnique.mockResolvedValue({
+        ...baseJob,
+        status: JobStatus.BUSCANDO,
+      });
+
+      await expect(
+        service.openDispute('user-client-1', 'job-disp-101', {
+          reason: 'Intento prematuro',
+          statement: 'No corresponde abrir disputa antes de validar PIN/sitio.',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('resolveDispute rechaza resolver una disputa ya resuelta', async () => {
+      mockPrismaService.dispute.findUnique.mockResolvedValue({
+        id: 'disp-settled',
+        status: 'RESUELTA_TRABAJADOR',
+        openedById: 'user-client-1',
+        jobRequest: baseJob,
+      });
+
+      await expect(
+        service.resolveDispute('support-agent-1', 'disp-settled', {
+          verdict: DisputeVerdict.REFUND_CLIENT,
+          notes: 'Reintento inválido',
+        }),
+      ).rejects.toThrow(ConflictException);
     });
   });
 });

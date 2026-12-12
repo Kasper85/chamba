@@ -73,4 +73,18 @@ describe('RolesGuard (Security Tests — ALCANCE.md §8 L12)', () => {
 
     expect(guard.canActivate(ctx)).toBe(true);
   });
+
+  it('rechaza soporte@chamba.pe cuando SUPPORT_EMAILS no está configurado en entorno', () => {
+    const emptyConfig = {
+      get: vi.fn((_key: string, defaultValue: string) => defaultValue),
+    };
+    const strictGuard = new RolesGuard(
+      mockReflector as unknown as Reflector,
+      emptyConfig as unknown as ConfigService,
+    );
+    mockReflector.getAllAndOverride.mockReturnValue(['SUPPORT', 'ADMIN']);
+    const ctx = createMockContext({ id: 'u-fake', email: 'soporte@chamba.pe', role: 'CLIENT' });
+
+    expect(() => strictGuard.canActivate(ctx)).toThrow(ForbiddenException);
+  });
 });

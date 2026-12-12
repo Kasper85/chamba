@@ -254,9 +254,14 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
                       onTap: () {
                         Navigator.of(ctx).pop();
                         if (isBefore) {
+                          final pinToSend = _pinInput.trim().isNotEmpty
+                              ? _pinInput.trim()
+                              : (_job.securityPin.trim().isNotEmpty
+                                  ? _job.securityPin.trim()
+                                  : null);
                           _advancePhase(
                             JobStatus.inProgress,
-                            pin: _pinInput.isNotEmpty ? _pinInput : _job.securityPin,
+                            pin: pinToSend,
                             photoBefore: opt,
                           );
                         } else {

@@ -124,6 +124,7 @@ enum LedgerEntryType {
   COMMISSION
   SERVICE_FEE
   COMPENSATION
+  TIP
 }
 
 model Wallet {

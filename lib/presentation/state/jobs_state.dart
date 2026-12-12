@@ -120,7 +120,14 @@ class JobsState extends ChangeNotifier {
     try {
       final role = isClient ? 'client' : 'worker';
       final remoteJobs = await _jobsApi.getJobs(role: role, token: token);
-      if (remoteJobs.isNotEmpty) {
+      if (!_useMockData) {
+        _jobs
+          ..clear()
+          ..addAll(remoteJobs);
+        if (_activeJobId != null && !_jobs.any((j) => j.id == _activeJobId)) {
+          _activeJobId = _jobs.isNotEmpty ? _jobs.first.id : null;
+        }
+      } else if (remoteJobs.isNotEmpty) {
         for (final rj in remoteJobs) {
           final idx = _jobs.indexWhere((j) => j.id == rj.id);
           if (idx >= 0) {
@@ -407,6 +414,7 @@ class JobsState extends ChangeNotifier {
         );
         _jobs.insert(0, persisted);
         _activeJobId = persisted.id;
+        await _localCache.clearJobDraft();
         _eventsSocket.joinJobRoom(persisted.id);
         notifyListeners();
         return persisted;
@@ -417,6 +425,9 @@ class JobsState extends ChangeNotifier {
           rethrow;
         }
       }
+    }
+    if (!_useMockData) {
+      throw const ApiException('Debes iniciar sesión para publicar una solicitud.');
     }
     return createJobRequest(
       title: title,
@@ -505,9 +516,10 @@ class JobsState extends ChangeNotifier {
 
     var updated = currentJob.copyWith(status: nextPhase);
     if (nextPhase == JobStatus.inProgress) {
-      if (pin != null &&
-          (pin.trim() == currentJob.securityPin.trim() ||
-              pin.trim() == currentJob.confirmationCode.trim())) {
+      if (updated.isPinVerified ||
+          (pin != null &&
+              (pin.trim() == currentJob.securityPin.trim() ||
+                  pin.trim() == currentJob.confirmationCode.trim()))) {
         updated = updated.copyWith(
           isPinVerified: true,
           beforePhotoTag: photoBefore ?? currentJob.beforePhotoTag,
@@ -666,15 +678,16 @@ class JobsState extends ChangeNotifier {
       return false;
     }
 
-    if (!_useMockData && token != null) {
-      try {
-        await _jobsApi.cancelJob(
-          jobId: jobId,
-          reason: reason ?? 'Cancelado por el usuario',
-          isWorkerDelay: isWorkerDelay,
-          token: token,
-        );
-      } catch (_) {}
+    if (!_useMockData) {
+      if (token == null) {
+        throw const ApiException('Sesión expirada. Inicia sesión nuevamente.');
+      }
+      await _jobsApi.cancelJob(
+        jobId: jobId,
+        reason: reason ?? 'Cancelado por el usuario',
+        isWorkerDelay: isWorkerDelay,
+        token: token,
+      );
     }
 
     final hasDeposit = job.escrowStatus == EscrowStatus.heldInEscrow ||
@@ -1136,6 +1149,19 @@ class JobsState extends ChangeNotifier {
     String? comment,
     double tipAmount = 0.0,
   }) async {
+    if (!_useMockData) {
+      if (token == null) {
+        throw const ApiException('Sesión expirada. Inicia sesión nuevamente.');
+      }
+      await _jobsApi.createRating(
+        jobId: jobId,
+        stars: stars,
+        comment: comment,
+        tipAmount: tipAmount > 0 ? tipAmount : null,
+        token: token,
+      );
+    }
+
     final jobIndex = _jobs.indexWhere((j) => j.id == jobId);
     if (jobIndex != -1) {
       _jobs[jobIndex] = _jobs[jobIndex].copyWith(
@@ -1155,20 +1181,6 @@ class JobsState extends ChangeNotifier {
         icon: Icons.star_rounded,
       ),
     );
-
-    if (!_useMockData && token != null) {
-      try {
-        await _jobsApi.createRating(
-          jobId: jobId,
-          stars: stars,
-          comment: comment,
-          tipAmount: tipAmount > 0 ? tipAmount : null,
-          token: token,
-        );
-      } catch (e) {
-        debugPrint('Error enviando calificación al backend: $e');
-      }
-    }
 
     notifyListeners();
   }
@@ -1279,15 +1291,18 @@ class JobsState extends ChangeNotifier {
     if (jobIndex == -1) return;
 
     final counterAmount = (data['counterAmount'] as num?)?.toDouble() ?? 0.0;
+    final bidId = data['bidId']?.toString();
     final senderName = data['senderName']?.toString() ?? 'Cliente';
 
     final job = _jobs[jobIndex];
     if (job.bids.isNotEmpty) {
       final updatedBids = job.bids
-          .map((b) => b.copyWith(
-                counterAmount: counterAmount,
-                status: BidStatus.countered,
-              ))
+          .map((b) => (bidId == null || b.id == bidId)
+              ? b.copyWith(
+                  counterAmount: counterAmount,
+                  status: BidStatus.countered,
+                )
+              : b)
           .toList();
       _jobs[jobIndex] = job.copyWith(bids: updatedBids);
     }
@@ -1326,8 +1341,13 @@ class JobsState extends ChangeNotifier {
       return b;
     }).toList();
 
+    final statusStr = data['status']?.toString();
+    final nextStatus = statusStr != null
+        ? JobStateMachine.fromBackendName(statusStr)
+        : JobStatus.accepted;
+
     _jobs[jobIndex] = job.copyWith(
-      status: JobStatus.onTheWay,
+      status: nextStatus,
       acceptedBidId: bidId,
       budget: agreedAmount ?? job.budget,
       bids: updatedBids,
@@ -1377,7 +1397,7 @@ class JobsState extends ChangeNotifier {
       createdAt: DateTime.now(),
       clientId: 'client-remote',
       clientName: 'Cliente Chamba',
-      confirmationCode: '4829',
+      confirmationCode: '',
       isSos: isSos,
       bids: const [],
     );
@@ -1474,7 +1494,12 @@ class JobsState extends ChangeNotifier {
     final idx = _jobs.indexWhere((j) => j.id == jobRequestId);
     if (idx == -1) return;
 
-    _jobs[idx] = _jobs[idx].copyWith(status: JobStatus.completed);
+    final verdict = data['verdict']?.toString().toUpperCase();
+    final nextStatus = verdict == 'REFUND_CLIENT'
+        ? JobStatus.cancelled
+        : JobStatus.completed;
+
+    _jobs[idx] = _jobs[idx].copyWith(status: nextStatus);
     notifyListeners();
   }
 }

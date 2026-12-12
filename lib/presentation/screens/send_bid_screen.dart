@@ -864,32 +864,6 @@ class _SendBidScreenState extends State<SendBidScreen> with SingleTickerProvider
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.short_text_rounded, size: 14, color: AppColors.muted),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    child: Text(
-                                      '"Hola vecino, tengo los repuestos listos en la moto y lo pruebo en 25 min..."',
-                                      style: AppTypography.labelSm.copyWith(
-                                        color: AppColors.neutral,
-                                        fontStyle: FontStyle.italic,
-                                        fontSize: 11,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
                           ],
                         ),
                       ),

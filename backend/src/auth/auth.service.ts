@@ -221,12 +221,17 @@ export class AuthService {
         },
         include: { workerProfile: true },
       });
-    } else if (!user.googleId) {
-      user = await this.prisma.user.update({
-        where: { id: user.id },
-        data: { googleId: payload.sub, emailVerified: true },
-        include: { workerProfile: true },
-      });
+    } else {
+      if (user.status !== 'ACTIVE') {
+        throw new UnauthorizedException('Esta cuenta se encuentra suspendida o inactiva');
+      }
+      if (!user.googleId) {
+        user = await this.prisma.user.update({
+          where: { id: user.id },
+          data: { googleId: payload.sub, emailVerified: true },
+          include: { workerProfile: true },
+        });
+      }
     }
 
     const { passwordHash: _, ...safeUser } = user;

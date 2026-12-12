@@ -1,14 +1,16 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EventsGateway } from '../events/events.gateway.js';
 import { FinanceService } from '../finance/finance.service.js';
-import { JobStatus } from '../common/job-state-machine.js';
+import { JobStateMachine, JobStatus } from '../common/job-state-machine.js';
 import { OpenDisputeDto } from './dto/open-dispute.dto.js';
 import { ResolveDisputeDto, DisputeVerdict } from './dto/resolve-dispute.dto.js';
 import { AppealDisputeDto } from './dto/appeal-dispute.dto.js';
@@ -55,45 +57,58 @@ export class DisputesService {
       throw new ForbiddenException('No tienes permiso para abrir una disputa en esta solicitud');
     }
 
-    const existingDispute = await this.prisma.dispute.findFirst({
-      where: {
-        jobRequestId: jobId,
-        status: { in: ['ABIERTA', 'EN_REVISION'] },
-      },
-    });
-
-    if (existingDispute) {
-      throw new BadRequestException('Ya existe un proceso de disputa activo para esta solicitud');
+    if (!JobStateMachine.canTransition(job.status as JobStatus, JobStatus.EN_DISPUTA)) {
+      throw new BadRequestException(
+        `No se puede abrir una disputa desde el estado ${job.status}.`,
+      );
     }
 
-    // Congelar fondos actualizando estado a EN_DISPUTA
-    await this.prisma.jobRequest.update({
-      where: { id: jobId },
-      data: { status: JobStatus.EN_DISPUTA },
-    });
+    const { dispute, ticket } = await this.prisma.$transaction(
+      async (tx) => {
+        const existingDispute = await tx.dispute.findFirst({
+          where: {
+            jobRequestId: jobId,
+            status: { in: ['ABIERTA', 'EN_REVISION'] },
+          },
+        });
 
-    // Crear registro de disputa
-    const dispute = await this.prisma.dispute.create({
-      data: {
-        jobRequestId: jobId,
-        openedById: userId,
-        reason: dto.reason,
-        clientStatement: isClient ? dto.statement : null,
-        workerStatement: isWorker ? dto.statement : null,
-        status: 'ABIERTA',
-      },
-    });
+        if (existingDispute) {
+          throw new BadRequestException('Ya existe un proceso de disputa activo para esta solicitud');
+        }
 
-    // Crear ticket de soporte
-    const ticket = await this.prisma.supportTicket.create({
-      data: {
-        jobRequestId: jobId,
-        userId,
-        subject: `Disputa en Chamba: ${job.title}`,
-        message: `Motivo: ${dto.reason}\nDeclaración: ${dto.statement}`,
-        status: 'ABIERTO',
+        // Congelar fondos actualizando estado a EN_DISPUTA
+        await tx.jobRequest.update({
+          where: { id: jobId },
+          data: { status: JobStatus.EN_DISPUTA },
+        });
+
+        // Crear registro de disputa
+        const createdDispute = await tx.dispute.create({
+          data: {
+            jobRequestId: jobId,
+            openedById: userId,
+            reason: dto.reason,
+            clientStatement: isClient ? dto.statement : null,
+            workerStatement: isWorker ? dto.statement : null,
+            status: 'ABIERTA',
+          },
+        });
+
+        // Crear ticket de soporte
+        const createdTicket = await tx.supportTicket.create({
+          data: {
+            jobRequestId: jobId,
+            userId,
+            subject: `Disputa en Chamba: ${job.title}`,
+            message: `Motivo: ${dto.reason}\nDeclaración: ${dto.statement}`,
+            status: 'ABIERTO',
+          },
+        });
+
+        return { dispute: createdDispute, ticket: createdTicket };
       },
-    });
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
 
     if (this.eventsGateway?.server) {
       const room = `job:${jobId}`;
@@ -272,47 +287,83 @@ export class DisputesService {
       );
     }
 
-    // Liquidar el Escrow según la regla contable de tarifas §5 (ALCANCE.md §8 L13)
-    const settlement = await this.financeService.resolveDisputeEscrow(
-      clientUserId,
-      workerUserId,
-      job.id,
-      dto.verdict,
-      dto.workerSplitPercent ?? 50,
-    );
-
-    let statusDispute = 'RESUELTA_TRABAJADOR';
-    if (dto.verdict === DisputeVerdict.RELEASE_WORKER) {
-      statusDispute = 'RESUELTA_TRABAJADOR';
-      await this.prisma.jobRequest.update({
-        where: { id: job.id },
-        data: { status: JobStatus.COMPLETADA, confirmedAt: new Date() },
-      });
-    } else if (dto.verdict === DisputeVerdict.REFUND_CLIENT) {
-      statusDispute = 'RESUELTA_CLIENTE';
-      await this.prisma.jobRequest.update({
-        where: { id: job.id },
-        data: { status: JobStatus.CANCELADA },
-      });
-    } else if (dto.verdict === DisputeVerdict.SPLIT) {
-      statusDispute = 'RESUELTA_DIVIDIDA';
-      await this.prisma.jobRequest.update({
-        where: { id: job.id },
-        data: { status: JobStatus.COMPLETADA },
-      });
+    if (
+      ['RESUELTA_TRABAJADOR', 'RESUELTA_CLIENTE', 'RESUELTA_DIVIDIDA'].includes(
+        dispute.status,
+      )
+    ) {
+      throw new ConflictException(
+        `La disputa #${disputeId} ya se encuentra resuelta (${dispute.status}).`,
+      );
     }
 
-    // Actualizar disputa con nota de auditoría de soporte
-    const updatedDispute = await this.prisma.dispute.update({
-      where: { id: disputeId },
-      data: {
-        status: statusDispute as any,
-        resolutionNotes: dto.notes,
-        resolvedById: supportUserId,
-        workerSplitPercent: dto.workerSplitPercent,
-        resolvedAt: new Date(),
+    const { settlement, updatedDispute } = await this.prisma.$transaction(
+      async (tx) => {
+        // Liquidar el Escrow según la regla contable de tarifas §5 (ALCANCE.md §8 L13)
+        const txSettlement = await this.financeService.resolveDisputeEscrow(
+          clientUserId,
+          workerUserId,
+          job.id,
+          dto.verdict,
+          dto.workerSplitPercent ?? 50,
+          tx,
+        );
+
+        let statusDispute = 'RESUELTA_TRABAJADOR';
+        if (dto.verdict === DisputeVerdict.RELEASE_WORKER) {
+          statusDispute = 'RESUELTA_TRABAJADOR';
+          await tx.jobRequest.update({
+            where: { id: job.id },
+            data: { status: JobStatus.COMPLETADA, confirmedAt: new Date() },
+          });
+          if (job.workerId && typeof (tx as any).workerProfile?.update === 'function') {
+            await tx.workerProfile.update({
+              where: { id: job.workerId },
+              data: { completedJobs: { increment: 1 } },
+            });
+          }
+        } else if (dto.verdict === DisputeVerdict.REFUND_CLIENT) {
+          statusDispute = 'RESUELTA_CLIENTE';
+          await tx.jobRequest.update({
+            where: { id: job.id },
+            data: { status: JobStatus.CANCELADA },
+          });
+        } else if (dto.verdict === DisputeVerdict.SPLIT) {
+          statusDispute = 'RESUELTA_DIVIDIDA';
+          await tx.jobRequest.update({
+            where: { id: job.id },
+            data: { status: JobStatus.COMPLETADA },
+          });
+          if (job.workerId && typeof (tx as any).workerProfile?.update === 'function') {
+            await tx.workerProfile.update({
+              where: { id: job.workerId },
+              data: { completedJobs: { increment: 1 } },
+            });
+          }
+        }
+
+        // Actualizar disputa con nota de auditoría de soporte
+        const txUpdatedDispute = await tx.dispute.update({
+          where: { id: disputeId },
+          data: {
+            status: statusDispute as any,
+            resolutionNotes: dto.notes,
+            resolvedById: supportUserId,
+            workerSplitPercent: dto.workerSplitPercent,
+            resolvedAt: new Date(),
+          },
+        });
+
+        // Cerrar tickets asociados
+        await tx.supportTicket.updateMany({
+          where: { jobRequestId: job.id },
+          data: { status: 'CERRADO' },
+        });
+
+        return { settlement: txSettlement, updatedDispute: txUpdatedDispute };
       },
-    });
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
 
     const resolver = await this.prisma.user.findUnique({
       where: { id: supportUserId },
@@ -320,12 +371,6 @@ export class DisputesService {
     });
 
     const audit = await this.financeService.getJobFinancialAudit(job.id);
-
-    // Cerrar tickets asociados
-    await this.prisma.supportTicket.updateMany({
-      where: { jobRequestId: job.id },
-      data: { status: 'CERRADO' },
-    });
 
     if (this.eventsGateway?.server) {
       const room = `job:${job.id}`;

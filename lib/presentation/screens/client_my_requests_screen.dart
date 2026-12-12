@@ -8,6 +8,7 @@ import '../../data/models/job_request.dart';
 import '../state/app_state.dart';
 import 'received_bids_screen.dart';
 import 'job_tracking_screen.dart';
+import 'dispute_detail_screen.dart';
 import 'post_job_screen.dart';
 
 class ClientMyRequestsScreen extends StatefulWidget {
@@ -38,10 +39,12 @@ class _ClientMyRequestsScreenState extends State<ClientMyRequestsScreen> {
       if (_selectedFilter == 'Buscando') return j.status == JobStatus.searching;
       if (_selectedFilter == 'Negociando') return j.status == JobStatus.negotiating;
       if (_selectedFilter == 'En Curso') {
-        return j.status == JobStatus.onTheWay ||
+        return j.status == JobStatus.accepted ||
+            j.status == JobStatus.onTheWay ||
             j.status == JobStatus.onSite ||
             j.status == JobStatus.inProgress ||
-            j.status == JobStatus.forConfirmation;
+            j.status == JobStatus.forConfirmation ||
+            j.status == JobStatus.inDispute;
       }
       if (_selectedFilter == 'Finalizadas') return j.status == JobStatus.completed;
       return true;
@@ -184,7 +187,8 @@ class _ClientMyRequestsScreenState extends State<ClientMyRequestsScreen> {
 
   Widget _buildJobCard(JobRequest job) {
     final hasOffers = job.bids.isNotEmpty;
-    final isOnTheWayOrActive = job.status == JobStatus.onTheWay ||
+    final isOnTheWayOrActive = job.status == JobStatus.accepted ||
+        job.status == JobStatus.onTheWay ||
         job.status == JobStatus.onSite ||
         job.status == JobStatus.inProgress ||
         job.status == JobStatus.forConfirmation;
@@ -194,7 +198,13 @@ class _ClientMyRequestsScreenState extends State<ClientMyRequestsScreen> {
       child: ChambaCard(
         onTap: () {
           widget.appState.setActiveJob(job.id);
-          if (isOnTheWayOrActive || job.status == JobStatus.completed) {
+          if (job.status == JobStatus.inDispute) {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => DisputeDetailScreen(appState: widget.appState, job: job),
+              ),
+            );
+          } else if (isOnTheWayOrActive || job.status == JobStatus.completed) {
             Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => JobTrackingScreen(appState: widget.appState, job: job),
@@ -313,7 +323,7 @@ class _ClientMyRequestsScreenState extends State<ClientMyRequestsScreen> {
           label: '${job.bids.length} ${job.bids.length == 1 ? 'Oferta' : 'Ofertas'}',
         );
       case JobStatus.accepted:
-        return const ChambaBadge.negotiating(label: 'Aceptada (Pagar)');
+        return const ChambaBadge.confirmed(label: 'Aceptada (Pagado)');
       case JobStatus.onTheWay:
         return const ChambaBadge.confirmed(label: 'En camino');
       case JobStatus.onSite:

@@ -28,6 +28,10 @@ class _WorkerShellState extends State<WorkerShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         widget.appState.syncWorkerLocation();
+        if (!widget.appState.authState.useMockData &&
+            widget.appState.authToken != null) {
+          widget.appState.fetchJobs(silent: true);
+        }
       }
     });
   }

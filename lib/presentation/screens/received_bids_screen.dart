@@ -9,6 +9,7 @@ import '../../core/widgets/chamba_badge.dart';
 import '../../core/widgets/price_dial_stepper.dart';
 import '../../data/models/job_request.dart';
 import '../../data/models/bid.dart';
+import '../../data/models/worker_profile.dart';
 import '../../data/services/api_client.dart';
 import '../state/app_state.dart';
 import '../widgets/bids/received_bid_card.dart';
@@ -687,21 +688,22 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
                       ],
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0x1F202D33)),
-                    ),
-                    child: Text(
-                      'Trabajo DEMO · ofertas en vivo',
-                      style: AppTypography.labelSm.copyWith(
-                        color: AppColors.muted,
-                        fontWeight: FontWeight.w600,
+                  if (widget.appState.authState.useMockData)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: const Color(0x1F202D33)),
+                      ),
+                      child: Text(
+                        'Trabajo DEMO · ofertas en vivo',
+                        style: AppTypography.labelSm.copyWith(
+                          color: AppColors.muted,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
               const SizedBox(height: 14),
@@ -771,9 +773,27 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
                 ...sortedBids.map((bid) {
                   final worker = widget.appState.workers.firstWhere(
                     (w) => w.id == bid.workerId,
-                    orElse: () => widget.appState.workers.isNotEmpty
-                        ? widget.appState.workers.first
-                        : widget.appState.currentWorkerProfile,
+                    orElse: () => WorkerProfile(
+                      id: bid.workerId,
+                      name: bid.workerName,
+                      avatarInitials: bid.workerAvatar,
+                      rating: bid.workerRating,
+                      completedJobs: bid.workerCompletedJobs,
+                      isVerified: bid.isWorkerVerified,
+                      skills: const [],
+                      bio: '',
+                      baseRate: 0.0,
+                      serviceRadiusKm: 10,
+                      district: _currentJob.district,
+                      phone: '',
+                      dni: '',
+                      experienceYears: 0,
+                      reviews: const [],
+                      isIdVerified: false,
+                      hasCleanRecord: false,
+                      offersWarranty: false,
+                      isRealBackendWorker: !widget.appState.authState.useMockData,
+                    ),
                   );
                   return ReceivedBidCard(
                     bid: bid,

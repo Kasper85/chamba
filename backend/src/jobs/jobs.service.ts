@@ -107,6 +107,38 @@ export class JobsService {
   /**
    * Lista chambas filtradas por rol del usuario o estado.
    */
+  private isPostDepositStatus(status: unknown): boolean {
+    return [
+      JobStatus.EN_CAMINO,
+      JobStatus.EN_SITIO,
+      JobStatus.EN_EJECUCION,
+      JobStatus.POR_CONFIRMAR,
+      JobStatus.COMPLETADA,
+      JobStatus.EN_DISPUTA,
+    ].includes(status as JobStatus);
+  }
+
+  private sanitizeListJob(
+    job: any,
+    userId: string,
+    workerProfileId?: string | null,
+  ) {
+    const isClient = job.clientId === userId;
+    const isAssignedWorker =
+      Boolean(workerProfileId && job.workerId === workerProfileId) ||
+      job.worker?.user?.id === userId ||
+      job.worker?.userId === userId;
+    const canSeeExactAddress =
+      isClient || (isAssignedWorker && this.isPostDepositStatus(job.status));
+
+    return {
+      ...job,
+      securityPin: isClient ? job.securityPin : null,
+      address: canSeeExactAddress ? job.address : null,
+      reference: canSeeExactAddress ? job.reference : null,
+    };
+  }
+
   async findAll(userId: string, query: FindJobsDto) {
     if (query.role === 'client') {
       return this.prisma.jobRequest.findMany({
@@ -119,7 +151,8 @@ export class JobsService {
             select: {
               id: true,
               fullName: true,
-              email: true,
+              district: true,
+              address: true,
               phone: true,
             },
           },
@@ -129,8 +162,6 @@ export class JobsService {
                 select: {
                   id: true,
                   fullName: true,
-                  email: true,
-                  phone: true,
                 },
               },
             },
@@ -144,8 +175,6 @@ export class JobsService {
                     select: {
                       id: true,
                       fullName: true,
-                      email: true,
-                      phone: true,
                     },
                   },
                 },
@@ -158,11 +187,11 @@ export class JobsService {
       });
     }
 
-    if (query.role === 'worker') {
-      const workerProfile = await this.prisma.workerProfile.findUnique({
-        where: { userId },
-      });
+    const workerProfile = await this.prisma.workerProfile.findUnique({
+      where: { userId },
+    });
 
+    if (query.role === 'worker') {
       const workerFilter = workerProfile
         ? [
             { status: { in: [JobStatus.BUSCANDO, JobStatus.NEGOCIANDO] } },
@@ -173,7 +202,7 @@ export class JobsService {
 
       const jobs = await this.prisma.jobRequest.findMany({
         where: query.status
-          ? { status: query.status }
+          ? { AND: [{ status: query.status }, { OR: workerFilter }] }
           : { OR: workerFilter },
         include: {
           client: {
@@ -201,15 +230,25 @@ export class JobsService {
         },
         orderBy: { createdAt: 'desc' },
       });
-      return jobs.map((j) => ({
-        ...j,
-        securityPin: j.clientId === userId ? j.securityPin : null,
-      }));
+      return jobs.map((j) => this.sanitizeListJob(j, userId, workerProfile?.id));
     }
 
-    // Consulta general por defecto
+    // Consulta general por defecto: restringida al usuario autenticado o chambas abiertas (sanitizadas)
+    const visibilityFilter = [
+      { clientId: userId },
+      { status: { in: [JobStatus.BUSCANDO, JobStatus.NEGOCIANDO] } },
+      ...(workerProfile
+        ? [
+            { workerId: workerProfile.id },
+            { bids: { some: { workerId: workerProfile.id } } },
+          ]
+        : []),
+    ];
+
     const jobs = await this.prisma.jobRequest.findMany({
-      where: query.status ? { status: query.status } : {},
+      where: query.status
+        ? { AND: [{ status: query.status }, { OR: visibilityFilter }] }
+        : { OR: visibilityFilter },
       include: {
         client: {
           select: {
@@ -218,14 +257,26 @@ export class JobsService {
             district: true,
           },
         },
-        bids: true,
+        bids: {
+          where: { status: { not: 'RETIRADA' } },
+          include: {
+            worker: {
+              include: {
+                user: {
+                  select: {
+                    id: true,
+                    fullName: true,
+                  },
+                },
+              },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
-    return jobs.map((j) => ({
-      ...j,
-      securityPin: j.clientId === userId ? j.securityPin : null,
-    }));
+    return jobs.map((j) => this.sanitizeListJob(j, userId, workerProfile?.id));
   }
 
   /**
@@ -291,16 +342,16 @@ export class JobsService {
     const isSupport = requestingUser
       ? requestingUser.role === 'SUPPORT' || requestingUser.role === 'ADMIN'
       : false;
+    const isDiscoveryPhase =
+      job.status === JobStatus.BUSCANDO || job.status === JobStatus.NEGOCIANDO;
 
-    // Estados posteriores a la retención de garantía (depósito confirmado)
-    const isPostDeposit = [
-      JobStatus.EN_CAMINO,
-      JobStatus.EN_SITIO,
-      JobStatus.EN_EJECUCION,
-      JobStatus.POR_CONFIRMAR,
-      JobStatus.COMPLETADA,
-      JobStatus.EN_DISPUTA,
-    ].includes(job.status as unknown as JobStatus);
+    if (requestingUser && !isClient && !isAssignedWorker && !isSupport && !isDiscoveryPhase) {
+      throw new ForbiddenException(
+        'No tienes permiso para acceder al detalle de esta solicitud',
+      );
+    }
+
+    const isPostDeposit = this.isPostDepositStatus(job.status);
 
     const canSeeExactAddress = isClient || isSupport || (isAssignedWorker && isPostDeposit);
     const canSeePhone = isClient || isSupport || (isAssignedWorker && isPostDeposit);
@@ -320,6 +371,8 @@ export class JobsService {
 
     return {
       ...job,
+      address: canSeeExactAddress ? job.address : null,
+      reference: canSeeExactAddress ? job.reference : null,
       securityPin: sanitizedSecurityPin,
       client: sanitizedClient,
     };
@@ -499,6 +552,30 @@ export class JobsService {
     const isBidWorker = bid.worker?.userId === userId || bid.workerId === userId;
     if (!isClient && !isBidWorker) {
       throw new ForbiddenException('Solo el cliente de la chamba o el trabajador proponente pueden contraofertar');
+    }
+
+    if (
+      bid.jobRequest.status &&
+      bid.jobRequest.status !== JobStatus.BUSCANDO &&
+      bid.jobRequest.status !== JobStatus.NEGOCIANDO
+    ) {
+      throw new BadRequestException(
+        'Solo se pueden enviar contraofertas cuando la chamba está en BUSCANDO o NEGOCIANDO',
+      );
+    }
+
+    if (
+      bid.status === 'ACEPTADA' ||
+      bid.status === 'RECHAZADA' ||
+      bid.status === 'RETIRADA'
+    ) {
+      throw new BadRequestException(
+        'No se puede contraofertar una propuesta ya aceptada, rechazada o retirada',
+      );
+    }
+
+    if (!Number.isFinite(Number(dto.counterAmount)) || Number(dto.counterAmount) < 20) {
+      throw new BadRequestException('El monto mínimo de contraoferta permitido es S/ 20.00');
     }
 
     const updatedBid = await this.prisma.bid.update({
@@ -775,6 +852,7 @@ export class JobsService {
     pin?: string,
   ) {
     const now = new Date();
+    const lockExpired = Boolean(job.pinLockedUntil && new Date(job.pinLockedUntil) <= now);
     if (job.pinLockedUntil && new Date(job.pinLockedUntil) > now) {
       const remainingSeconds = Math.ceil((new Date(job.pinLockedUntil).getTime() - now.getTime()) / 1000);
       throw new BadRequestException({
@@ -788,12 +866,17 @@ export class JobsService {
     if (!pin || !job.securityPin || pin.trim() !== job.securityPin) {
       const updated = await this.prisma.jobRequest.update({
         where: { id: job.id },
-        data: {
-          pinAttempts: { increment: 1 },
-        },
+        data: lockExpired
+          ? {
+              pinAttempts: 1,
+              pinLockedUntil: null,
+            }
+          : {
+              pinAttempts: { increment: 1 },
+            },
         select: { pinAttempts: true },
       });
-      const nextAttempts = updated?.pinAttempts ?? ((job.pinAttempts ?? 0) + 1);
+      const nextAttempts = updated?.pinAttempts ?? (lockExpired ? 1 : (job.pinAttempts ?? 0) + 1);
       if (nextAttempts >= 5) {
         const lockedUntil = new Date(now.getTime() + 5 * 60 * 1000);
         await this.prisma.jobRequest.update({
@@ -931,7 +1014,10 @@ export class JobsService {
     };
 
     if (dto.phase === JobStatus.EN_EJECUCION) {
-      await this.assertAndRecordPinAttempt(job, dto.pin);
+      const hasPinInput = Boolean(dto.pin && dto.pin.trim().length > 0);
+      if (!job.isPinVerified || hasPinInput) {
+        await this.assertAndRecordPinAttempt(job, dto.pin);
+      }
       if (!dto.photoBefore || dto.photoBefore.trim() === '') {
         throw new BadRequestException('La foto del antes es obligatoria para iniciar la ejecución del trabajo.');
       }
@@ -977,7 +1063,7 @@ export class JobsService {
             }
           }
 
-          return tx.jobRequest.update({
+          const savedJob = await tx.jobRequest.update({
             where: { id: jobId },
             data: updateData,
             include: {
@@ -986,6 +1072,15 @@ export class JobsService {
               client: true,
             },
           });
+
+          if (job.workerId && typeof (tx as any).workerProfile?.update === 'function') {
+            await tx.workerProfile.update({
+              where: { id: job.workerId },
+              data: { completedJobs: { increment: 1 } },
+            });
+          }
+
+          return savedJob;
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );
@@ -1056,22 +1151,7 @@ export class JobsService {
 
     const releasedJobs = [];
     for (const job of expiredJobs) {
-      if (job.status === JobStatus.EN_DISPUTA) {
-        continue;
-      }
-
-      // Idempotencia: Verificar que no exista ya un asiento RELEASE_ESCROW para este jobRequestId
-      const alreadyReleased = await this.prisma.ledgerEntry.findFirst({
-        where: {
-          jobRequestId: job.id,
-          type: 'RELEASE_ESCROW',
-        },
-      });
-
-      if (alreadyReleased) {
-        this.logger.warn(
-          `Chamba #${job.id} ya contaba con liberación en ledger. Se omite duplicación de asiento.`,
-        );
+      if (job.status !== JobStatus.POR_CONFIRMAR) {
         continue;
       }
 
@@ -1081,19 +1161,58 @@ export class JobsService {
         continue;
       }
 
-      // 1. Liberar pago en custodia con comisión a través de FinanceService
-      if (this.financeService) {
-        await this.financeService.releaseEscrow(job.clientId, workerUserId, job.id);
-      }
+      const updatedJob = await this.prisma.$transaction(
+        async (tx) => {
+          // Idempotencia: Verificar dentro de la transacción que no exista ya RELEASE_ESCROW
+          const alreadyReleased = await tx.ledgerEntry.findFirst({
+            where: {
+              jobRequestId: job.id,
+              type: 'RELEASE_ESCROW',
+            },
+          });
 
-      // 2. Transicionar estado a COMPLETADA
-      const updatedJob = await this.prisma.jobRequest.update({
-        where: { id: job.id },
-        data: {
-          status: JobStatus.COMPLETADA,
-          confirmedAt: new Date(),
+          if (alreadyReleased) {
+            this.logger.warn(
+              `Chamba #${job.id} ya contaba con liberación en ledger. Se omite duplicación de asiento.`,
+            );
+            return null;
+          }
+
+          // 1. Liberar pago en custodia con comisión dentro de la misma transacción
+          if (this.financeService) {
+            await this.financeService.releaseEscrow(
+              job.clientId,
+              workerUserId,
+              job.id,
+              undefined,
+              tx,
+            );
+          }
+
+          // 2. Transicionar estado a COMPLETADA
+          const savedJob = await tx.jobRequest.update({
+            where: { id: job.id },
+            data: {
+              status: JobStatus.COMPLETADA,
+              confirmedAt: new Date(),
+            },
+          });
+
+          if (job.workerId && typeof (tx as any).workerProfile?.update === 'function') {
+            await tx.workerProfile.update({
+              where: { id: job.workerId },
+              data: { completedJobs: { increment: 1 } },
+            });
+          }
+
+          return savedJob;
         },
-      });
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+
+      if (!updatedJob) {
+        continue;
+      }
 
       // 3. Notificar en tiempo real a ambas partes
       if (this.eventsGateway?.server) {
@@ -1158,14 +1277,16 @@ export class JobsService {
       throw new ForbiddenException('No tienes permiso para cancelar esta solicitud');
     }
 
-    // Regla: Desde PIN validado (EN_EJECUCION en adelante), no se puede cancelar directamente
+    // Regla: Desde PIN validado (EN_EJECUCION en adelante) o con disputa/reembolso, no se puede cancelar directamente
     if (
       job.status === JobStatus.EN_EJECUCION ||
       job.status === JobStatus.POR_CONFIRMAR ||
-      job.status === JobStatus.COMPLETADA
+      job.status === JobStatus.COMPLETADA ||
+      job.status === JobStatus.EN_DISPUTA ||
+      job.status === JobStatus.REEMBOLSADA
     ) {
       throw new BadRequestException(
-        'El servicio ya cuenta con validación presencial de PIN o está por confirmar. Para cualquier reclamo debes abrir una Disputa con soporte (§5).',
+        'El servicio ya cuenta con validación presencial de PIN, está por confirmar o en disputa. Para cualquier reclamo debes gestionarlo con soporte (§5).',
       );
     }
 
@@ -1173,65 +1294,77 @@ export class JobsService {
       throw new BadRequestException('Esta solicitud ya ha sido cancelada previamente.');
     }
 
-    // Verificar si existen fondos retenidos en custodia
-    const holdEntry = await this.prisma.ledgerEntry.findFirst({
-      where: {
-        jobRequestId: jobId,
-        type: 'HOLD_ESCROW',
-      },
-    });
+    const { updatedJob, refundResult } = await this.prisma.$transaction(
+      async (tx) => {
+        const holdEntry = await tx.ledgerEntry.findFirst({
+          where: {
+            jobRequestId: jobId,
+            type: 'HOLD_ESCROW',
+          },
+        });
 
-    let refundResult: any = null;
+        let txRefundResult: any = null;
 
-    if (holdEntry && this.financeService) {
-      if (isClient) {
-        if (job.status === JobStatus.EN_CAMINO && !dto.isWorkerDelay) {
-          // Cliente cancela con técnico en camino: compensación 10% (mín S/ 5, máx S/ 20) al técnico
-          refundResult = await this.financeService.refundEscrow(
-            job.clientId,
-            jobId,
-            true,
-            workerUserId,
-          );
-        } else if (dto.isWorkerDelay) {
-          // Técnico no llega (>30 min retraso): Reembolso total + incidente de reputación
-          refundResult = await this.financeService.refundEscrow(
-            job.clientId,
-            jobId,
-            false,
-          );
-          await this._applyReputationIncident(job.workerId, workerUserId);
-        } else {
-          // Depositado, técnico aún no sale: Reembolso total
-          refundResult = await this.financeService.refundEscrow(
-            job.clientId,
-            jobId,
-            false,
-          );
+        if (holdEntry && this.financeService) {
+          if (isClient) {
+            if (job.status === JobStatus.EN_CAMINO && !dto.isWorkerDelay) {
+              // Cliente cancela con técnico en camino: compensación 10% (mín S/ 5, máx S/ 20) al técnico
+              txRefundResult = await this.financeService.refundEscrow(
+                job.clientId,
+                jobId,
+                true,
+                workerUserId,
+                tx,
+              );
+            } else if (dto.isWorkerDelay) {
+              // Técnico no llega (>30 min retraso): Reembolso total + incidente de reputación
+              txRefundResult = await this.financeService.refundEscrow(
+                job.clientId,
+                jobId,
+                false,
+                undefined,
+                tx,
+              );
+              await this._applyReputationIncident(job.workerId, workerUserId, tx);
+            } else {
+              // Depositado, técnico aún no sale: Reembolso total
+              txRefundResult = await this.financeService.refundEscrow(
+                job.clientId,
+                jobId,
+                false,
+                undefined,
+                tx,
+              );
+            }
+          } else if (isWorker) {
+            // Chambeador cancela tras el depósito: Reembolso total + incidente de reputación
+            txRefundResult = await this.financeService.refundEscrow(
+              job.clientId,
+              jobId,
+              false,
+              undefined,
+              tx,
+            );
+            await this._applyReputationIncident(job.workerId, workerUserId, tx);
+          }
         }
-      } else if (isWorker) {
-        // Chambeador cancela tras el depósito: Reembolso total + incidente de reputación
-        refundResult = await this.financeService.refundEscrow(
-          job.clientId,
-          jobId,
-          false,
-        );
-        await this._applyReputationIncident(job.workerId, workerUserId);
-      }
-    }
 
-    // Actualizar estado a CANCELADA
-    const updatedJob = await this.prisma.jobRequest.update({
-      where: { id: jobId },
-      data: {
-        status: JobStatus.CANCELADA,
+        const savedJob = await tx.jobRequest.update({
+          where: { id: jobId },
+          data: {
+            status: JobStatus.CANCELADA,
+          },
+          include: {
+            bids: true,
+            worker: true,
+            client: true,
+          },
+        });
+
+        return { updatedJob: savedJob, refundResult: txRefundResult };
       },
-      include: {
-        bids: true,
-        worker: true,
-        client: true,
-      },
-    });
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
 
     if (this.eventsGateway?.server) {
       const room = `job:${jobId}`;
@@ -1251,39 +1384,38 @@ export class JobsService {
     };
   }
 
-  private async _applyReputationIncident(workerProfileId?: string | null, workerUserId?: string) {
+  private async _applyReputationIncident(
+    workerProfileId?: string | null,
+    workerUserId?: string,
+    tx: Prisma.TransactionClient = this.prisma,
+  ) {
     if (!workerProfileId) return;
 
-    try {
-      const updatedProfile = await this.prisma.workerProfile.update({
-        where: { id: workerProfileId },
-        data: {
-          incidentsCount: { increment: 1 },
-        },
+    const updatedProfile = await tx.workerProfile.update({
+      where: { id: workerProfileId },
+      data: {
+        incidentsCount: { increment: 1 },
+      },
+    });
+
+    this.logger.warn(
+      `⚠️ Incidente de reputación aplicado al técnico ${workerProfileId}. Total incidentes: ${updatedProfile.incidentsCount}`,
+    );
+
+    if (updatedProfile.incidentsCount >= 3 && workerUserId) {
+      await tx.user.update({
+        where: { id: workerUserId },
+        data: { status: 'SUSPENDED' },
       });
-
-      this.logger.warn(
-        `⚠️ Incidente de reputación aplicado al técnico ${workerProfileId}. Total incidentes: ${updatedProfile.incidentsCount}`,
+      this.logger.error(
+        `🚫 Técnico ${workerProfileId} suspendido por acumular 3 o más incidentes de reputación.`,
       );
-
-      if (updatedProfile.incidentsCount >= 3 && workerUserId) {
-        await this.prisma.user.update({
-          where: { id: workerUserId },
-          data: { status: 'SUSPENDED' },
-        });
-        this.logger.error(
-          `🚫 Técnico ${workerProfileId} suspendido por acumular 3 o más incidentes de reputación.`,
-        );
-      }
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      this.logger.error(`Error al registrar incidente de reputación: ${msg}`);
     }
   }
 
   /**
    * Calificación mutua (1 a 5 estrellas + comentario) y propina opcional (§6, §8 L8).
-   * La propina va 100% al técnico sin comisión.
+   * La propina va 100% al técnico sin comisión y se liquida atómicamente en el ledger.
    */
   async createRating(userId: string, jobId: string, dto: CreateRatingDto) {
     const job = await this.prisma.jobRequest.findUnique({
@@ -1317,37 +1449,63 @@ export class JobsService {
     const toUserId = isClient ? workerUserId! : job.clientId;
     const tip = isClient && dto.tipAmount ? Number(dto.tipAmount) : 0;
 
-    const rating = await this.prisma.rating.create({
-      data: {
-        jobRequestId: jobId,
-        fromUserId: userId,
-        toUserId,
-        stars: dto.stars,
-        comment: dto.comment,
-        tipAmount: tip,
-      },
-    });
+    const rating = await this.prisma.$transaction(
+      async (tx) => {
+        if (typeof (tx as any).rating?.findFirst === 'function') {
+          const existingRating = await tx.rating.findFirst({
+            where: {
+              jobRequestId: jobId,
+              fromUserId: userId,
+            },
+          });
+          if (existingRating) {
+            throw new ConflictException(
+              'Ya registraste una calificación para esta chamba.',
+            );
+          }
+        }
 
-    // Si se calificó al técnico, recalcular promedio de rating en su WorkerProfile
-    if (toUserId === workerUserId && job.workerId) {
-      try {
-        const ratings = await this.prisma.rating.findMany({
-          where: { toUserId: workerUserId },
-          select: { stars: true },
+        if (isClient && tip > 0 && this.financeService && workerUserId) {
+          await this.financeService.transferTip(
+            job.clientId,
+            workerUserId,
+            jobId,
+            tip,
+            tx,
+          );
+        }
+
+        const created = await tx.rating.create({
+          data: {
+            jobRequestId: jobId,
+            fromUserId: userId,
+            toUserId,
+            stars: dto.stars,
+            comment: dto.comment,
+            tipAmount: tip,
+          },
         });
 
-        if (ratings.length > 0) {
-          const avg = ratings.reduce((sum, r) => sum + r.stars, 0) / ratings.length;
-          await this.prisma.workerProfile.update({
-            where: { id: job.workerId },
-            data: { rating: Number(avg.toFixed(1)) },
+        // Si se calificó al técnico, recalcular promedio de rating en su WorkerProfile
+        if (toUserId === workerUserId && job.workerId) {
+          const ratings = await tx.rating.findMany({
+            where: { toUserId: workerUserId },
+            select: { stars: true },
           });
+
+          if (ratings.length > 0) {
+            const avg = ratings.reduce((sum, r) => sum + r.stars, 0) / ratings.length;
+            await tx.workerProfile.update({
+              where: { id: job.workerId },
+              data: { rating: Number(avg.toFixed(1)) },
+            });
+          }
         }
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        this.logger.warn(`No se pudo actualizar el promedio del técnico: ${msg}`);
-      }
-    }
+
+        return created;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
 
     if (this.eventsGateway?.server) {
       const room = `job:${jobId}`;

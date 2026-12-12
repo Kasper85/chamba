@@ -3,6 +3,7 @@ import { WsException } from '@nestjs/websockets';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { Socket } from 'socket.io';
+import { getJwtSecret } from '../../common/jwt-secret.js';
 
 @Injectable()
 export class WsJwtGuard implements CanActivate {
@@ -29,10 +30,7 @@ export class WsJwtGuard implements CanActivate {
     }
 
     try {
-      const secret = this.configService.get<string>(
-        'JWT_SECRET',
-        'chamba_desarrollo_secreto_super_seguro_jwt_2026',
-      );
+      const secret = getJwtSecret(this.configService);
       const payload = this.jwtService.verify(token, { secret });
       client.data.user = payload;
       return true;

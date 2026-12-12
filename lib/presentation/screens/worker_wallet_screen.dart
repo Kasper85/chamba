@@ -298,7 +298,62 @@ class _WorkerWalletScreenState extends State<WorkerWalletScreen> {
   @override
   Widget build(BuildContext context) {
     final wallet = widget.appState.walletSummary;
+    final useMocks = widget.appState.authState.useMockData;
     final isReal = wallet != null;
+
+    if (!useMocks && !isReal) {
+      return Scaffold(
+        backgroundColor: AppColors.canvas,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          elevation: 0,
+          title: Text(
+            'Mi Billetera',
+            style: AppTypography.headlineSm.copyWith(
+              fontWeight: FontWeight.w800,
+              color: AppColors.primary,
+            ),
+          ),
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: widget.appState.isLoadingWallet
+                ? const Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircularProgressIndicator(color: AppColors.workerAccent),
+                      SizedBox(height: 14),
+                      Text('Cargando saldos reales del Libro Mayor...'),
+                    ],
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.account_balance_wallet_outlined,
+                        size: 48,
+                        color: AppColors.muted,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        widget.appState.walletError ??
+                            'No se pudo cargar tu billetera en este momento.',
+                        textAlign: TextAlign.center,
+                        style: AppTypography.bodyMd.copyWith(color: AppColors.muted),
+                      ),
+                      const SizedBox(height: 16),
+                      ChambaButton(
+                        label: 'Reintentar',
+                        onPressed: () => widget.appState.fetchWallet(),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+      );
+    }
+
     final availableBal = isReal ? wallet.availableBalance : 480.0;
     final escrowBal = isReal ? wallet.inEscrowBalance : 220.0;
 

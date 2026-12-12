@@ -30,7 +30,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedDistrict = widget.appState.clientDistrict;
+    _selectedDistrict = widget.appState.clientDistrict.trim().isNotEmpty
+        ? widget.appState.clientDistrict
+        : _districts.first;
+  }
+
+  List<String> get _effectiveDistricts {
+    if (_districts.contains(_selectedDistrict)) {
+      return _districts;
+    }
+    return [_selectedDistrict, ..._districts];
   }
 
   @override
@@ -92,7 +101,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: DropdownButton<String>(
                       value: _selectedDistrict,
                       isExpanded: true,
-                      items: _districts.map((d) {
+                      items: _effectiveDistricts.map((d) {
                         return DropdownMenuItem<String>(
                           value: d,
                           child: Text(d, style: AppTypography.bodyMd),

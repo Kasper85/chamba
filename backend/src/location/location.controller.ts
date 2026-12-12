@@ -29,12 +29,15 @@ export class LocationController {
   }
 
   @Get('nearby')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Buscar técnicos cercanos en milisegundos mediante PostGIS',
     description: 'Realiza una consulta espacial indexada con ST_DWithin y ST_MakePoint en base a latitud, longitud y radio en km.',
   })
   @ApiResponse({ status: 200, description: 'Listado de trabajadores cercanos con distancia calculada' })
   @ApiResponse({ status: 400, description: 'Parámetros de coordenadas o radio inválidos' })
+  @ApiResponse({ status: 401, description: 'No autorizado / Token ausente o expirado' })
   async findNearbyWorkers(@Query() query: FindNearbyWorkersDto) {
     const radiusKm = query.radiusKm ?? 5;
     const workers = await this.locationService.findNearbyWorkers(

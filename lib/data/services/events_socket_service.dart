@@ -293,6 +293,9 @@ class EventsSocketService {
     _counterOfferController.close();
     _bidAcceptedController.close();
     _newJobAvailableController.close();
+    _chatMessageController.close();
+    _chatMessageUpdatedController.close();
+    _workerLocationController.close();
     _jobPhaseUpdatedController.close();
     _jobCancelledController.close();
     _jobAutoReleasedController.close();

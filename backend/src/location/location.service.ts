@@ -5,8 +5,6 @@ export interface NearbyWorkerResult {
   workerProfileId: string;
   userId: string;
   fullName: string;
-  email: string;
-  phone: string | null;
   userDistrict: string | null;
   workerDistrict: string | null;
   specialty: string | null;
@@ -80,8 +78,6 @@ export class LocationService {
           wp.id AS "workerProfileId",
           wp.user_id AS "userId",
           u.full_name AS "fullName",
-          u.email AS "email",
-          u.phone AS "phone",
           u.district AS "userDistrict",
           wp.district AS "workerDistrict",
           wp.specialty AS "specialty",
@@ -96,6 +92,7 @@ export class LocationService {
         FROM "worker_profiles" wp
         INNER JOIN "users" u ON u.id = wp.user_id
         WHERE wp.location IS NOT NULL
+          AND wp.is_available = true
           AND u.status = 'ACTIVE'
           AND LOWER(wp.specialty) = LOWER(${specialtyTrimmed})
           AND ST_DWithin(
@@ -112,8 +109,6 @@ export class LocationService {
         wp.id AS "workerProfileId",
         wp.user_id AS "userId",
         u.full_name AS "fullName",
-        u.email AS "email",
-        u.phone AS "phone",
         u.district AS "userDistrict",
         wp.district AS "workerDistrict",
         wp.specialty AS "specialty",
@@ -128,6 +123,7 @@ export class LocationService {
       FROM "worker_profiles" wp
       INNER JOIN "users" u ON u.id = wp.user_id
       WHERE wp.location IS NOT NULL
+        AND wp.is_available = true
         AND u.status = 'ACTIVE'
         AND ST_DWithin(
           wp.location::geography,

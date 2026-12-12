@@ -47,6 +47,7 @@ describe('JobsService (Unit Tests)', () => {
     },
     rating: {
       create: vi.fn(),
+      findFirst: vi.fn(),
       findMany: vi.fn(),
     },
     $transaction: vi.fn((callback) => callback(mockPrismaService)),
@@ -55,6 +56,7 @@ describe('JobsService (Unit Tests)', () => {
   const mockFinanceService = {
     releaseEscrow: vi.fn(),
     refundEscrow: vi.fn(),
+    transferTip: vi.fn(),
   };
 
   const mockEventsGateway = {
@@ -803,6 +805,8 @@ describe('JobsService (Unit Tests)', () => {
         'client-1',
         'worker-user-1',
         'job-expired-1',
+        undefined,
+        mockPrismaService,
       );
       expect(mockPrismaService.jobRequest.update).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -903,6 +907,8 @@ describe('JobsService (Unit Tests)', () => {
         'client-1',
         'worker-user-1',
         'job-updated-recently',
+        undefined,
+        mockPrismaService,
       );
     });
   });
@@ -960,6 +966,7 @@ describe('JobsService (Unit Tests)', () => {
         'job-cancel-1',
         true,
         'worker-user-1',
+        mockPrismaService,
       );
       expect(result.job.status).toBe(JobStatus.CANCELADA);
     });
@@ -993,6 +1000,8 @@ describe('JobsService (Unit Tests)', () => {
         'client-1',
         'job-cancel-1',
         false,
+        undefined,
+        mockPrismaService,
       );
       expect(mockPrismaService.workerProfile.update).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1570,6 +1579,183 @@ describe('JobsService (Unit Tests)', () => {
             where: { id: 'job-l7b-pin' },
             data: { pinAttempts: { increment: 1 } },
           }),
+        );
+      });
+
+      it('verifyPin reinicia pinAttempts tras expirar pinLockedUntil', async () => {
+        mockPrismaService.jobRequest.findUnique.mockResolvedValue({
+          id: 'job-pin-expired',
+          clientId: 'client-1',
+          workerId: 'wp-1',
+          status: JobStatus.EN_SITIO,
+          securityPin: '4829',
+          pinAttempts: 5,
+          pinLockedUntil: new Date(Date.now() - 60 * 1000),
+          worker: { id: 'wp-1', userId: 'worker-u1' },
+        });
+        mockPrismaService.jobRequest.update.mockResolvedValueOnce({ pinAttempts: 1 });
+
+        await expect(
+          service.verifyPin('worker-u1', 'job-pin-expired', '0000'),
+        ).rejects.toMatchObject({
+          response: expect.objectContaining({
+            code: 'PIN_INCORRECTO',
+            remainingAttempts: 4,
+          }),
+        });
+
+        expect(mockPrismaService.jobRequest.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { id: 'job-pin-expired' },
+            data: { pinAttempts: 1, pinLockedUntil: null },
+          }),
+        );
+      });
+
+      it('updatePhase EN_EJECUCION permite omitir pin si isPinVerified ya es true', async () => {
+        mockPrismaService.jobRequest.findUnique.mockResolvedValue({
+          id: 'job-pin-already-verified',
+          clientId: 'client-1',
+          workerId: 'wp-1',
+          budget: 80,
+          agreedPrice: 80,
+          status: JobStatus.EN_SITIO,
+          securityPin: '4829',
+          isPinVerified: true,
+          pinAttempts: 0,
+          pinLockedUntil: null,
+          worker: { id: 'wp-1', userId: 'worker-u1' },
+        });
+        mockPrismaService.ledgerEntry.findFirst.mockImplementation(async (args: any) => {
+          if (args?.where?.type === 'REFUND_ESCROW') return null;
+          return { id: 'hold-1', type: 'HOLD_ESCROW', amount: -82.0 };
+        });
+        mockPrismaService.jobRequest.update.mockResolvedValue({
+          id: 'job-pin-already-verified',
+          status: JobStatus.EN_EJECUCION,
+          isPinVerified: true,
+          beforePhotoUrl: 'https://example.com/before.jpg',
+        });
+
+        const result = await service.updatePhase('worker-u1', 'job-pin-already-verified', {
+          phase: JobStatus.EN_EJECUCION,
+          photoBefore: 'https://example.com/before.jpg',
+        });
+
+        expect(result.status).toBe(JobStatus.EN_EJECUCION);
+      });
+    });
+
+    describe('Regresiones Sección B (Privacidad, Roles y Consistencia Transaccional)', () => {
+      it('findAll role=worker interseca query.status con workerFilter y oculta dirección pre-depósito', async () => {
+        mockPrismaService.workerProfile.findUnique.mockResolvedValue({
+          id: 'wp-1',
+          userId: 'worker-u1',
+        });
+        mockPrismaService.jobRequest.findMany.mockResolvedValue([
+          {
+            id: 'job-buscando',
+            clientId: 'client-1',
+            workerId: null,
+            status: JobStatus.BUSCANDO,
+            securityPin: '9999',
+            address: 'Calle Privada 123',
+            reference: 'Puerta roja',
+          },
+        ]);
+
+        const res = await service.findAll('worker-u1', {
+          role: 'worker',
+          status: JobStatus.BUSCANDO,
+        });
+
+        expect(mockPrismaService.jobRequest.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              AND: expect.arrayContaining([
+                { status: JobStatus.BUSCANDO },
+              ]),
+            }),
+          }),
+        );
+        expect(res[0].securityPin).toBeNull();
+        expect(res[0].address).toBeNull();
+        expect(res[0].reference).toBeNull();
+      });
+
+      it('findOne rechaza con 403 a terceros no participantes fuera de BUSCANDO/NEGOCIANDO', async () => {
+        mockPrismaService.jobRequest.findUnique.mockResolvedValue({
+          id: 'job-private',
+          clientId: 'client-1',
+          workerId: 'wp-1',
+          status: JobStatus.EN_CAMINO,
+          address: 'Av. Principal 500',
+          reference: 'Frente al parque',
+          client: { id: 'client-1', fullName: 'Ana', district: 'Chiclayo', address: 'Av. Principal 500', phone: '999', email: 'a@b.pe' },
+          worker: { id: 'wp-1', user: { id: 'worker-1', fullName: 'Luis' } },
+          bids: [],
+        });
+
+        await expect(
+          service.findOne('job-private', { id: 'stranger-99', role: 'WORKER' }),
+        ).rejects.toThrow(ForbiddenException);
+      });
+
+      it('counterBid rechaza monto menor a S/ 20 o oferta en estado no negociable', async () => {
+        mockPrismaService.bid.findUnique.mockResolvedValue({
+          id: 'bid-1',
+          jobRequestId: 'job-1',
+          status: 'PENDIENTE',
+          workerId: 'wp-1',
+          worker: { userId: 'worker-1' },
+          jobRequest: { clientId: 'client-1', status: JobStatus.BUSCANDO },
+        });
+
+        await expect(
+          service.counterBid('client-1', 'job-1', 'bid-1', { counterAmount: 15 }),
+        ).rejects.toThrow(BadRequestException);
+      });
+
+      it('cancelJob bloquea cancelación directa cuando la chamba está EN_DISPUTA', async () => {
+        mockPrismaService.jobRequest.findUnique.mockResolvedValue({
+          id: 'job-disp',
+          clientId: 'client-1',
+          status: JobStatus.EN_DISPUTA,
+          worker: { id: 'wp-1', userId: 'worker-1' },
+        });
+
+        await expect(
+          service.cancelJob('client-1', 'job-disp', { reason: 'Cancelar' }),
+        ).rejects.toThrow(BadRequestException);
+      });
+
+      it('createRating rechaza calificación duplicada y transfiere propina por FinanceService', async () => {
+        mockPrismaService.jobRequest.findUnique.mockResolvedValue({
+          id: 'job-rate-1',
+          clientId: 'client-1',
+          workerId: 'wp-1',
+          status: JobStatus.COMPLETADA,
+          worker: { id: 'wp-1', userId: 'worker-1', user: { fullName: 'Luis' } },
+          client: { id: 'client-1', fullName: 'Ana' },
+        });
+        mockPrismaService.rating.findFirst.mockResolvedValueOnce({ id: 'existing-rating' });
+
+        await expect(
+          service.createRating('client-1', 'job-rate-1', { stars: 5, tipAmount: 10 }),
+        ).rejects.toThrow(ConflictException);
+
+        mockPrismaService.rating.findFirst.mockResolvedValueOnce(null);
+        mockFinanceService.transferTip.mockResolvedValueOnce({ success: true, tipAmount: 10 });
+        mockPrismaService.rating.create.mockResolvedValueOnce({ id: 'rating-ok', stars: 5, tipAmount: 10 });
+        mockPrismaService.rating.findMany.mockResolvedValueOnce([{ stars: 5 }]);
+
+        await service.createRating('client-1', 'job-rate-1', { stars: 5, tipAmount: 10 });
+        expect(mockFinanceService.transferTip).toHaveBeenCalledWith(
+          'client-1',
+          'worker-1',
+          'job-rate-1',
+          10,
+          mockPrismaService,
         );
       });
     });

@@ -358,5 +358,23 @@ describe('EventsGateway (Unit Tests)', () => {
       expect(result.success).toBe(false);
       expect(mockSocket.emit).toHaveBeenCalledWith('error', expect.objectContaining({ message: expect.any(String) }));
     });
+
+    it('debe rechazar sendBid si el usuario no tiene perfil de técnico registrado', async () => {
+      mockPrisma.workerProfile.findUnique.mockResolvedValue(null);
+
+      const mockSocket = {
+        id: 'socket-client-bid',
+        data: { user: { sub: 'client-only', role: 'CLIENT' } },
+        emit: vi.fn(),
+      } as unknown as Socket;
+
+      const result = await secureGateway.handleSendBid(mockSocket, {
+        jobRequestId: 'job-999',
+        amount: 60.0,
+      } as any);
+
+      expect(result.success).toBe(false);
+      expect(mockSocket.emit).toHaveBeenCalledWith('error', expect.objectContaining({ message: expect.any(String) }));
+    });
   });
 });
