@@ -56,8 +56,8 @@ class PriceDialStepper extends StatelessWidget {
       statusColor = const Color(0xFF10B981);
       statusIcon = Icons.verified_rounded;
       statusTitle = 'Precio Justo en tu zona • Alta probabilidad';
-      statusSubtitle = 'Tarifa óptima según diagnósticos en Chiclayo (S/. ${recommendedPrice.toStringAsFixed(0)} sugerido).';
-      statusBadge = 'PRECIO JUSTO IA';
+      statusSubtitle = 'Cerca del precio sugerido para este trabajo (S/. ${recommendedPrice.toStringAsFixed(0)}).';
+      statusBadge = 'PRECIO JUSTO';
       activeDots = 2;
     } else {
       statusColor = const Color(0xFF2563EB); // Azul/Dorado prioritario

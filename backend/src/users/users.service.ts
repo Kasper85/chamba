@@ -13,7 +13,7 @@ export class UsersService {
   async findMe(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      include: { workerProfile: true },
+      include: { workerProfile: { omit: { dni: false } } },
     });
 
     if (!user) {
@@ -33,7 +33,7 @@ export class UsersService {
         ...(updateDto.district !== undefined ? { district: updateDto.district?.trim() } : {}),
         ...(updateDto.address !== undefined ? { address: updateDto.address?.trim() } : {}),
       },
-      include: { workerProfile: true },
+      include: { workerProfile: { omit: { dni: false } } },
     });
 
     const { passwordHash: _, ...safeUser } = user;

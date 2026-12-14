@@ -135,7 +135,7 @@ class _CreateWorkerProfileScreenState extends State<CreateWorkerProfileScreen> {
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: _nameController,
-                  decoration: const InputDecoration(hintText: 'Ej. Jorge Quispe Baldera'),
+                  decoration: const InputDecoration(hintText: 'Nombre y apellidos'),
                   validator: (v) => v == null || v.trim().isEmpty ? 'Ingresa tu nombre' : null,
                 ),
                 const SizedBox(height: 16),

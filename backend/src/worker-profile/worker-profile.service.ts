@@ -10,6 +10,7 @@ export class WorkerProfileService {
   async findMyProfile(userId: string) {
     const profile = await this.prisma.workerProfile.findUnique({
       where: { userId },
+      omit: { dni: false },
       include: {
         user: {
           select: {
@@ -49,6 +50,7 @@ export class WorkerProfileService {
         dni: dto.dni?.trim(),
         isAvailable: dto.isAvailable ?? true,
       },
+      omit: { dni: false },
       include: {
         user: {
           select: {

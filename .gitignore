@@ -100,3 +100,5 @@ odd/
 
 # Production Android signing
 android/key.properties
+# Local AI runtime state
+.atl/

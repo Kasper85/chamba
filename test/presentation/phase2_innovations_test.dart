@@ -48,7 +48,7 @@ void main() {
           find.text('Precio Justo en tu zona • Alta probabilidad'),
           findsOneWidget,
         );
-        expect(find.text('PRECIO JUSTO IA'), findsOneWidget);
+        expect(find.text('PRECIO JUSTO'), findsOneWidget);
 
         // Tap + until it reaches priority destacada (> 125% of 50 = > 62.5)
         await tester.tap(find.text('+S/.20'));

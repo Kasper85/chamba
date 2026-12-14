@@ -45,7 +45,7 @@ export class AuthService {
           district: registerDto.district?.trim(),
           address: registerDto.address?.trim(),
         },
-        include: { workerProfile: true },
+        include: { workerProfile: { omit: { dni: false } } },
       });
 
       const { passwordHash: _, ...safeUser } = user;
@@ -65,7 +65,7 @@ export class AuthService {
     const email = loginDto.email.toLowerCase().trim();
     const user = await this.prisma.user.findUnique({
       where: { email },
-      include: { workerProfile: true },
+      include: { workerProfile: { omit: { dni: false } } },
     });
 
     if (!user) {
@@ -205,7 +205,7 @@ export class AuthService {
     const email = payload.email.toLowerCase().trim();
     let user = await this.prisma.user.findUnique({
       where: { email },
-      include: { workerProfile: true },
+      include: { workerProfile: { omit: { dni: false } } },
     });
 
     if (!user) {
@@ -219,7 +219,7 @@ export class AuthService {
           emailVerified: true,
           district: dto.district?.trim() || 'Chiclayo',
         },
-        include: { workerProfile: true },
+        include: { workerProfile: { omit: { dni: false } } },
       });
     } else {
       if (user.status !== 'ACTIVE') {
@@ -229,7 +229,7 @@ export class AuthService {
         user = await this.prisma.user.update({
           where: { id: user.id },
           data: { googleId: payload.sub, emailVerified: true },
-          include: { workerProfile: true },
+          include: { workerProfile: { omit: { dni: false } } },
         });
       }
     }

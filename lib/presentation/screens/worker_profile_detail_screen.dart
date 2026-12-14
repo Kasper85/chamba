@@ -76,24 +76,6 @@ class WorkerProfileDetailScreen extends StatelessWidget {
                             ),
                           ),
                         ),
-                        if (!worker.isRealBackendWorker) ...[
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: AppColors.surfaceContainer,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              'DEMO',
-                              style: AppTypography.labelSm.copyWith(
-                                color: AppColors.muted,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 10,
-                              ),
-                            ),
-                          ),
-                        ],
                       ],
                     ),
                     const SizedBox(height: 4),

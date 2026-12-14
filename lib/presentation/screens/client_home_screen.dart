@@ -226,7 +226,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
-                              'TIPO INDRIVE',
+                              'TÚ PONES EL PRECIO',
                               style: AppTypography.labelSm.copyWith(
                                 color: Colors.white,
                                 fontWeight: FontWeight.w800,

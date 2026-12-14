@@ -169,7 +169,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   subtitle: Text(
-                    'Tono acústico estilo inDrive cuando un precio cambia',
+                    'Tono de aviso cuando un precio cambia',
                     style: AppTypography.labelSm.copyWith(color: AppColors.muted),
                   ),
                   value: _bidSound,
@@ -234,7 +234,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Versión 1.0.0+1 (Stitch Design System Parity)',
+                  'Versión 1.0.0+1',
                   style: AppTypography.labelSm.copyWith(color: AppColors.muted),
                 ),
               ],

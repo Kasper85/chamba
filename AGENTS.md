@@ -35,6 +35,9 @@ Tras 5 intentos sin éxito: deja el código estable, anota la tarea como BLOQUEA
 - **Prohibido** `push`, `merge` a `main`, `reset --hard` y reescribir historia. Cada push a `main` despliega producción: eso lo decide el dueño.
 - No incluyas `.env`, `ios/`, `pubspec.lock` sin cambios de dependencias, ni nada de `odd/`.
 
+## Idioma
+Los textos de la app, los documentos de `odd/` y los informes van en **español neutro**. Los mensajes de commit pueden ir en inglés.
+
 ## Seguridad y honestidad
 - No leas ni copies secretos; no pongas claves ni contraseñas en el chat ni en el repositorio.
 - No ingreses datos reales, tarjetas ni DNI reales.
