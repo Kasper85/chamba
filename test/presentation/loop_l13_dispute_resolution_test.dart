@@ -30,7 +30,7 @@ void main() {
 
   group('Loop L13 - Seguridad de Roles y Resolución Dinámica de Disputas (§5, §8)', () {
     testWidgets('Cliente normal (role: CLIENT) NO ve el botón de resolver disputa', (tester) async {
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
       final clientUser = UserAccount(
         id: 'client-test-1',
         fullName: 'María Ramos',
@@ -55,7 +55,7 @@ void main() {
     });
 
     testWidgets('Chambeador (role: WORKER) NO ve el botón de resolver disputa', (tester) async {
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
       final workerUser = UserAccount(
         id: 'worker-test-1',
         fullName: 'Carlos Gómez',
@@ -79,7 +79,7 @@ void main() {
     });
 
     testWidgets('Usuario de soporte (role: SUPPORT) SÍ ve el botón de resolver disputa', (tester) async {
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
       final supportUser = UserAccount(
         id: 'support-test-1',
         fullName: 'Operador Chamba Soporte',
@@ -103,7 +103,7 @@ void main() {
     });
 
     testWidgets('Liquidación de disputa muestra datos dinámicos del ledger y fórmula del invariante', (tester) async {
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
       final completedJob = testJobInDispute.copyWith(
         status: JobStatus.completed,
         budget: 60.0,

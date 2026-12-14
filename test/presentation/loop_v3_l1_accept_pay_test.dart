@@ -115,7 +115,7 @@ void main() {
   }
 
   testWidgets('L1: WorkerJobTrackingView muestra Pago asegurado antes de salir', (tester) async {
-    final appState = AppState();
+    final appState = AppState(useMockData: true);
     final job = makeJob(status: JobStatus.accepted);
 
     await tester.pumpWidget(

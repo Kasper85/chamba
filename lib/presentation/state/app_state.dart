@@ -155,6 +155,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _eventsSocket.onDisputeOpened.listen(jobsState.handleIncomingDisputeOpened);
     _eventsSocket.onDisputeResolved.listen(jobsState.handleIncomingDisputeResolved);
     _eventsSocket.onBidWithdrawn.listen(jobsState.handleIncomingBidWithdrawn);
+    _eventsSocket.onCounterOfferAccepted
+        .listen(jobsState.handleIncomingCounterOfferAccepted);
     _eventsSocket.onConnectionChange.listen((connected) {
       if (connected && !_lastKnownSocketConnected && _hasConnectedSocketOnce) {
         refreshJobsOnResume();
@@ -432,6 +434,18 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<DisputeDetailData?> getDisputeForJob(String jobId) =>
       jobsState.getDisputeForJob(jobId: jobId, token: authState.authToken);
 
+  Future<void> appealDispute({
+    required String disputeId,
+    required String appealReason,
+    required String newEvidence,
+  }) =>
+      jobsState.appealDispute(
+        disputeId: disputeId,
+        appealReason: appealReason,
+        newEvidence: newEvidence,
+        token: authState.authToken,
+      );
+
   Future<DisputeDetailData?> resolveDispute({
     required String disputeId,
     required String verdict,
@@ -600,23 +614,28 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     String estimatedArrival = '25 min',
     List<String> inclusionTags = const [],
     String? voiceNoteUrl,
-  }) =>
-      jobsState.submitBid(
-        jobId: jobId,
-        amount: amount,
-        etaMinutes: etaMinutes,
-        message: message,
-        workerProfile: currentWorkerProfile,
-        token: authState.authToken,
-        onNotification: chatState.addNotification,
-        hasVoiceNote: hasVoiceNote,
-        voiceDurationSeconds: voiceDurationSeconds,
-        voiceTranscriptPreview: voiceTranscriptPreview,
-        includesMaterials: includesMaterials,
-        estimatedArrival: estimatedArrival,
-        inclusionTags: inclusionTags,
-        voiceNoteUrl: voiceNoteUrl,
-      );
+  }) async {
+    await jobsState.submitBid(
+      jobId: jobId,
+      amount: amount,
+      etaMinutes: etaMinutes,
+      message: message,
+      workerProfile: currentWorkerProfile,
+      token: authState.authToken,
+      onNotification: chatState.addNotification,
+      hasVoiceNote: hasVoiceNote,
+      voiceDurationSeconds: voiceDurationSeconds,
+      voiceTranscriptPreview: voiceTranscriptPreview,
+      includesMaterials: includesMaterials,
+      estimatedArrival: estimatedArrival,
+      inclusionTags: inclusionTags,
+      voiceNoteUrl: voiceNoteUrl,
+    );
+    // Sin workerProfile local, "Mis Trabajos" no reconoce las ofertas propias.
+    if (authState.currentUser?.workerProfile == null) {
+      await refreshUserProfile();
+    }
+  }
 
   Future<void> withdrawBid({
     required String jobId,
@@ -628,7 +647,19 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         token: authState.authToken,
       );
 
-  void counterBid({
+  Future<void> acceptCounterBid({
+    required String jobId,
+    required String bidId,
+    required double counterAmount,
+  }) =>
+      jobsState.acceptCounterBid(
+        jobId: jobId,
+        bidId: bidId,
+        counterAmount: counterAmount,
+        token: authState.authToken,
+      );
+
+  Future<void> counterBid({
     required String jobId,
     required String bidId,
     required double counterAmount,
@@ -637,6 +668,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         jobId: jobId,
         bidId: bidId,
         counterAmount: counterAmount,
+        token: authState.authToken,
         senderId: authState.currentUser?.id ?? 'client-1',
         senderName: authState.clientName,
         onChatMessage: chatState.addMessage,

@@ -1,15 +1,16 @@
+import 'package:flutter/foundation.dart';
+
 /// Configuración centralizada de entorno para CHAMBA Perú.
 class AppConfig {
   AppConfig._();
 
-  /// Bandera global para alternar entre modo offline/demo y Backend real (NestJS).
+  /// Bandera de datos simulados, solo para pruebas automatizadas.
   ///
-  /// Por defecto `true` para demos offline; cámbialo a `false` o compila con
-  /// `--dart-define=USE_MOCKS=false` para conectar estrictamente al backend real.
-  static const bool useMockData = bool.fromEnvironment(
-    'USE_MOCKS',
-    defaultValue: true,
-  );
+  /// Producción y cualquier APK compilado sin parámetros usan el backend real.
+  /// En modo release se fuerza `false` para que ningún dato de `MockData`
+  /// pueda llegar a un binario publicado.
+  static const bool useMockData =
+      !kReleaseMode && bool.fromEnvironment('USE_MOCKS', defaultValue: false);
 
   /// URL base definida en tiempo de compilación (`--dart-define=API_URL=...` o `API_BASE_URL=...`).
   static const String _envApiUrl = String.fromEnvironment(
@@ -24,6 +25,6 @@ class AppConfig {
   static String get apiBaseUrl {
     if (_envApiUrl.isNotEmpty) return _envApiUrl;
     if (_envApiBaseUrl.isNotEmpty) return _envApiBaseUrl;
-    return 'http://10.0.2.2:3000';
+    return 'https://chamba-api-qq09.onrender.com';
   }
 }

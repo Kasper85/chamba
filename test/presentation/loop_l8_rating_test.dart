@@ -10,7 +10,7 @@ void main() {
     late JobRequest testJob;
 
     setUp(() {
-      appState = AppState();
+      appState = AppState(useMockData: true);
       testJob = JobRequest(
         id: 'job-l8-test',
         title: 'Reparación de Fuga en Baño',

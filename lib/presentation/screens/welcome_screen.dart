@@ -321,28 +321,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 const SizedBox(height: 14),
               ],
 
-              if (_appState.authState.useMockData) ...[
-                Center(
-                  child: TextButton(
-                    onPressed: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => RoleSelectionScreen(appState: _appState),
-                        ),
-                      );
-                    },
-                    child: Text(
-                      'Explorar modo demostración',
-                      style: AppTypography.labelMd.copyWith(
-                        color: AppColors.muted,
-                        decoration: TextDecoration.underline,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
-
               Text(
                 'Al continuar aceptas las condiciones de servicio de CHAMBA Perú.',
                 textAlign: TextAlign.center,

@@ -146,6 +146,30 @@ class _WorkerMyJobsScreenState extends State<WorkerMyJobsScreen>
     );
   }
 
+  Future<void> _acceptCounter(JobRequest job, Bid bid) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await widget.appState.acceptCounterBid(
+        jobId: job.id,
+        bidId: bid.id,
+        counterAmount: bid.counterAmount!,
+      );
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Aceptaste la contraoferta. Falta que el cliente confirme.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
   Widget _buildJobList(
     List<JobRequest> jobs, {
     required String emptyTitle,
@@ -196,6 +220,14 @@ class _WorkerMyJobsScreenState extends State<WorkerMyJobsScreen>
       itemCount: jobs.length,
       itemBuilder: (context, index) {
         final job = jobs[index];
+        final myId = widget.appState.currentWorkerProfile.id;
+        final countered = job.bids.where(
+          (b) =>
+              b.workerId == myId &&
+              b.status == BidStatus.countered &&
+              b.counterAmount != null,
+        );
+        final counterBid = countered.isEmpty ? null : countered.first;
         return Padding(
           padding: const EdgeInsets.only(bottom: 12.0),
           child: ChambaCard(
@@ -243,6 +275,23 @@ class _WorkerMyJobsScreenState extends State<WorkerMyJobsScreen>
                   'Cliente: ${job.clientName} • ${job.district}',
                   style: AppTypography.labelMd.copyWith(color: AppColors.muted),
                 ),
+                if (counterBid != null &&
+                    (job.status == JobStatus.searching ||
+                        job.status == JobStatus.negotiating)) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    'El cliente propone S/ ${counterBid.counterAmount!.toStringAsFixed(0)} (tu oferta: S/ ${counterBid.amount.toStringAsFixed(0)})',
+                    style: AppTypography.labelMd.copyWith(
+                      color: AppColors.secondary,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  ChambaButton.pill(
+                    label: 'Aceptar S/ ${counterBid.counterAmount!.toStringAsFixed(0)}',
+                    onPressed: () => _acceptCounter(job, counterBid),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 const Divider(height: 1, color: Color(0x14202D33)),
                 const SizedBox(height: 10),

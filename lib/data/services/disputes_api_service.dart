@@ -108,6 +108,7 @@ class DisputeDetailData {
   final DisputeSettlement? settlement;
   final DisputeAuditInfo? audit;
   final DisputeResolverInfo? resolvedBy;
+  final int appealsCount;
 
   const DisputeDetailData({
     required this.id,
@@ -121,6 +122,7 @@ class DisputeDetailData {
     this.settlement,
     this.audit,
     this.resolvedBy,
+    this.appealsCount = 0,
   });
 
   bool get isResolved =>
@@ -135,6 +137,7 @@ class DisputeDetailData {
         : json;
 
     return DisputeDetailData(
+      appealsCount: (disputeMap['appealsCount'] as num?)?.toInt() ?? 0,
       id: disputeMap['id'] as String? ?? '',
       jobId: disputeMap['jobRequestId'] as String? ?? '',
       status: disputeMap['status'] as String? ?? 'ABIERTA',
@@ -204,6 +207,22 @@ class DisputesApiService {
       }
     } catch (_) {}
     return null;
+  }
+
+  Future<void> appealDispute({
+    required String disputeId,
+    required String appealReason,
+    required String newEvidence,
+    String? token,
+  }) async {
+    await apiClient.post(
+      '/api/v1/disputes/$disputeId/appeal',
+      body: {
+        'appealReason': appealReason,
+        'newEvidence': newEvidence,
+      },
+      token: token,
+    );
   }
 
   Future<DisputeDetailData?> resolveDispute({

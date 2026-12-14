@@ -8,7 +8,7 @@ void main() {
   late AppState appState;
 
   setUp(() {
-    appState = AppState();
+    appState = AppState(useMockData: true);
   });
 
   JobRequest createTestJob({

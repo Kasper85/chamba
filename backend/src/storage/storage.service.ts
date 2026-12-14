@@ -47,13 +47,17 @@ export class StorageService {
 
     if (this.isConfigured) {
       this.s3Client = new S3Client({
-        region: 'auto',
+        // R2 usa 'auto'; otros proveedores S3 (p. ej. Supabase Storage) exigen su región.
+        region: (this.configService.get<string>('R2_REGION') || 'auto').trim(),
         endpoint: this.endpoint,
         credentials: {
           accessKeyId,
           secretAccessKey,
         },
         forcePathStyle: true,
+        // Sin esto el SDK firma el CRC32 de un archivo vacío y la subida real es rechazada.
+        requestChecksumCalculation: 'WHEN_REQUIRED',
+        responseChecksumValidation: 'WHEN_REQUIRED',
       });
 
       this.logger.log(

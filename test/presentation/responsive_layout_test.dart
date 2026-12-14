@@ -49,7 +49,7 @@ void main() {
           tester.view.resetDevicePixelRatio();
         });
 
-        final appState = AppState();
+        final appState = AppState(useMockData: true);
 
         // 1. Welcome Screen
         await tester.pumpWidget(buildTestApp(child: WelcomeScreen(appState: appState), size: size));
@@ -84,7 +84,7 @@ void main() {
           tester.view.resetDevicePixelRatio();
         });
 
-        final appState = AppState();
+        final appState = AppState(useMockData: true);
 
         // ClientShell
         await tester.pumpWidget(buildTestApp(child: ClientShell(appState: appState), size: size));
@@ -110,7 +110,7 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
 
       // Test 1.3x Scale
       await tester.pumpWidget(buildTestApp(child: WelcomeScreen(appState: appState), size: compactSize, textScale: 1.3));
@@ -144,7 +144,7 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
 
       await tester.pumpWidget(
         MediaQuery(

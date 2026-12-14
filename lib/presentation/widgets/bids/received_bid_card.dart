@@ -35,7 +35,7 @@ class ReceivedBidCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasCounter = bid.counterAmount != null;
-    final effectiveAmount = bid.counterAmount ?? bid.amount;
+    final effectiveAmount = bid.amount;
     const serviceFee = 2.0;
     final totalWithFee = effectiveAmount + serviceFee;
     final matchesBudget = jobBudget != null &&
@@ -183,11 +183,12 @@ class ReceivedBidCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
+                Flexible(
+                  child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      hasCounter ? 'Tu contraoferta' : 'Oferta del técnico',
+                      'Oferta del técnico',
                       style: AppTypography.labelSm
                           .copyWith(color: AppColors.muted),
                     ),
@@ -220,6 +221,17 @@ class ReceivedBidCard extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
+                    if (hasCounter) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Propusiste S/ ${bid.counterAmount!.toStringAsFixed(0)} · esperando al técnico',
+                        style: AppTypography.labelSm.copyWith(
+                          color: AppColors.secondary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 10.5,
+                        ),
+                      ),
+                    ],
                     if (matchesBudget) ...[
                       const SizedBox(height: 6),
                       _buildInclusionPill(
@@ -229,6 +241,7 @@ class ReceivedBidCard extends StatelessWidget {
                       ),
                     ],
                   ],
+                  ),
                 ),
                 TextButton.icon(
                   icon: const Icon(Icons.person_outline, size: 16),
@@ -244,8 +257,7 @@ class ReceivedBidCard extends StatelessWidget {
               builder: (context, actionConstraints) {
                 final isNarrow = actionConstraints.maxWidth < 280;
                 final acceptButton = ChambaButton(
-                  label:
-                      'Aceptar S/. ${(bid.counterAmount ?? bid.amount).toStringAsFixed(0)}',
+                  label: 'Aceptar S/. ${bid.amount.toStringAsFixed(0)}',
                   leadingIcon: Icons.check,
                   onPressed: onAccept,
                 );

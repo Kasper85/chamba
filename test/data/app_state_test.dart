@@ -8,7 +8,7 @@ void main() {
     late AppState appState;
 
     setUp(() {
-      appState = AppState();
+      appState = AppState(useMockData: true);
     });
 
     test('initial state has default client role and preloaded jobs', () {
@@ -39,6 +39,19 @@ void main() {
       expect(appState.activeJob?.id, equals(job.id));
       expect(appState.activeJob?.budget, equals(45.0));
       expect(appState.activeJob?.status, equals(JobStatus.searching));
+    });
+
+    test('una contraoferta sin aceptar por el técnico no cambia el precio', () {
+      final appState = AppState(useMockData: true);
+      final job = appState.jobs.firstWhere((j) => j.bids.isNotEmpty);
+      final bid = job.bids.first;
+
+      appState.counterBid(jobId: job.id, bidId: bid.id, counterAmount: 25.0);
+      appState.acceptBid(jobId: job.id, bidId: bid.id);
+
+      final accepted = appState.jobs.firstWhere((j) => j.id == job.id);
+      expect(accepted.budget, bid.amount);
+      appState.dispose();
     });
 
     test('counterBid updates bid status and creates negotiation message', () {

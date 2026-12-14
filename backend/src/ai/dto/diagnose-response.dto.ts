@@ -42,7 +42,7 @@ export class DiagnoseResponseDto {
   materialsNeeded: string[];
 
   @ApiProperty({
-    example: 'gemini-2.5-flash',
+    example: 'gemini-3.5-flash-lite',
     description: 'Motor de inferencia utilizado (Gemini o motor de respaldo)',
   })
   source: string;

@@ -30,7 +30,7 @@ void main() {
 
   group('Loop L14 - Control de Acceso y Privacidad en UI (§3, §8 L14)', () {
     testWidgets('Disputa resuelta muestra nombre de operador sin correo cuando este se omite por privacidad', (tester) async {
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
       final clientUser = UserAccount(
         id: 'client-test-1',
         fullName: 'María Ramos',
@@ -57,7 +57,7 @@ void main() {
     });
 
     testWidgets('Cliente (CLIENT) nunca ve el botón de resolver soporte', (tester) async {
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
       appState.currentUser = UserAccount(
         id: 'client-test-1',
         fullName: 'María Ramos',
@@ -81,7 +81,7 @@ void main() {
     });
 
     testWidgets('Técnico (WORKER) nunca ve el botón de resolver soporte', (tester) async {
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
       appState.currentUser = UserAccount(
         id: 'worker-test-1',
         fullName: 'Carlos Gómez',

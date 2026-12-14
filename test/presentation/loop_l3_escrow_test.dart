@@ -14,7 +14,7 @@ void main() {
     late JobRequest testJob;
 
     setUp(() {
-      appState = AppState();
+      appState = AppState(useMockData: true);
       testJob = JobRequest(
         id: 'job-l3-test',
         title: 'Instalación de tomacorriente',

@@ -241,6 +241,24 @@ class JobsState extends ChangeNotifier {
     return _disputesApi.getDisputeByJobId(jobId: jobId, token: token);
   }
 
+  Future<void> appealDispute({
+    required String disputeId,
+    required String appealReason,
+    required String newEvidence,
+    required String? token,
+  }) async {
+    if (_useMockData || token == null) return;
+    if (disputeId.isEmpty) {
+      throw const ApiException('No se pudo identificar la disputa. Vuelve a abrir la pantalla.');
+    }
+    await _disputesApi.appealDispute(
+      disputeId: disputeId,
+      appealReason: appealReason,
+      newEvidence: newEvidence,
+      token: token,
+    );
+  }
+
   Future<DisputeDetailData?> resolveDispute({
     required String disputeId,
     required String verdict,
@@ -855,15 +873,34 @@ class JobsState extends ChangeNotifier {
     }
   }
 
-  void counterBid({
+  /// Ofertas contraofertadas desde este dispositivo: su eco por socket no se notifica.
+  final Set<String> _ownCounterBidIds = <String>{};
+
+  Future<void> counterBid({
     required String jobId,
     required String bidId,
     required double counterAmount,
+    required String? token,
     required String senderId,
     required String senderName,
     required void Function(ChatMessage) onChatMessage,
     required void Function(AppNotification) onNotification,
-  }) {
+  }) async {
+    if (!_useMockData && token != null) {
+      _ownCounterBidIds.add(bidId);
+      try {
+        await _jobsApi.counterBid(
+          jobId: jobId,
+          bidId: bidId,
+          counterAmount: counterAmount,
+          token: token,
+        );
+      } catch (_) {
+        _ownCounterBidIds.remove(bidId);
+        rethrow;
+      }
+    }
+
     final jobIndex = _jobs.indexWhere((j) => j.id == jobId);
     if (jobIndex == -1) return;
 
@@ -878,12 +915,6 @@ class JobsState extends ChangeNotifier {
 
     final updatedBids = List<Bid>.from(job.bids)..[bidIndex] = updatedBid;
     _jobs[jobIndex] = job.copyWith(bids: updatedBids);
-
-    _eventsSocket.emitCounterOffer(
-      jobRequestId: jobId,
-      counterAmount: counterAmount,
-      note: 'Contraoferta cliente',
-    );
 
     onChatMessage(
       ChatMessage(
@@ -911,6 +942,49 @@ class JobsState extends ChangeNotifier {
       ),
     );
 
+    notifyListeners();
+  }
+
+  Future<void> acceptCounterBid({
+    required String jobId,
+    required String bidId,
+    required double counterAmount,
+    required String? token,
+  }) async {
+    if (!_useMockData && token != null) {
+      await _jobsApi.acceptCounterBid(
+        jobId: jobId,
+        bidId: bidId,
+        counterAmount: counterAmount,
+        token: token,
+      );
+    }
+    _applyAcceptedCounter(jobId, bidId, counterAmount);
+  }
+
+  void handleIncomingCounterOfferAccepted(Map<String, dynamic> data) {
+    final jobId = data['jobRequestId']?.toString();
+    final bidId = data['bidId']?.toString();
+    final amount = (data['amount'] as num?)?.toDouble();
+    if (jobId == null || bidId == null || amount == null) return;
+    _applyAcceptedCounter(jobId, bidId, amount);
+  }
+
+  void _applyAcceptedCounter(String jobId, String bidId, double amount) {
+    final jobIndex = _jobs.indexWhere((j) => j.id == jobId);
+    if (jobIndex == -1) return;
+    final job = _jobs[jobIndex];
+    _jobs[jobIndex] = job.copyWith(
+      bids: job.bids
+          .map((b) => b.id == bidId
+              ? b.copyWith(
+                  amount: amount,
+                  clearCounter: true,
+                  status: BidStatus.pending,
+                )
+              : b)
+          .toList(),
+    );
     notifyListeners();
   }
 
@@ -950,7 +1024,8 @@ class JobsState extends ChangeNotifier {
     if (bidIndex == -1) return null;
 
     final acceptedBid = job.bids[bidIndex];
-    final agreedPrice = acceptedBid.counterAmount ?? acceptedBid.amount;
+    // Una contraoferta sin aceptar por el técnico no cambia el precio.
+    final agreedPrice = acceptedBid.amount;
 
     JobRequest? serverJob;
     if (!_useMockData && token != null) {
@@ -962,7 +1037,10 @@ class JobsState extends ChangeNotifier {
       );
     }
 
-    final updatedBid = acceptedBid.copyWith(status: BidStatus.accepted);
+    final updatedBid = acceptedBid.copyWith(
+      status: BidStatus.accepted,
+      clearCounter: true,
+    );
     final updatedBids = List<Bid>.from(job.bids)..[bidIndex] = updatedBid;
 
     final updatedJob = serverJob != null
@@ -1292,12 +1370,13 @@ class JobsState extends ChangeNotifier {
 
     final counterAmount = (data['counterAmount'] as num?)?.toDouble() ?? 0.0;
     final bidId = data['bidId']?.toString();
+    if (bidId == null) return;
     final senderName = data['senderName']?.toString() ?? 'Cliente';
 
     final job = _jobs[jobIndex];
     if (job.bids.isNotEmpty) {
       final updatedBids = job.bids
-          .map((b) => (bidId == null || b.id == bidId)
+          .map((b) => (b.id == bidId)
               ? b.copyWith(
                   counterAmount: counterAmount,
                   status: BidStatus.countered,
@@ -1305,6 +1384,11 @@ class JobsState extends ChangeNotifier {
               : b)
           .toList();
       _jobs[jobIndex] = job.copyWith(bids: updatedBids);
+    }
+
+    if (_ownCounterBidIds.remove(bidId)) {
+      notifyListeners();
+      return;
     }
 
     onNotification(

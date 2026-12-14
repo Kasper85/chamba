@@ -38,7 +38,7 @@ void main() {
     });
 
     test('AppState maintains same identity across Client and Worker roles', () async {
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
 
       const user = UserAccount(
         id: 'usr-carlos-1',

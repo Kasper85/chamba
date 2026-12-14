@@ -8,7 +8,7 @@ void main() {
   late AppState appState;
 
   setUp(() {
-    appState = AppState();
+    appState = AppState(useMockData: true);
   });
 
   final testJobInDispute = JobRequest(
@@ -83,6 +83,8 @@ void main() {
       expect(find.text('Presentar Apelación Única'), findsWidgets);
       final confirmBtn = find.text('Enviar Apelación');
       expect(confirmBtn, findsOneWidget);
+      await tester.enterText(find.byType(TextField).at(0), 'No estoy de acuerdo');
+      await tester.enterText(find.byType(TextField).at(1), 'Tengo un video nuevo');
       await tester.tap(confirmBtn);
       await tester.pumpAndSettle();
 

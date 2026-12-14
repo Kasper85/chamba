@@ -44,13 +44,6 @@ class AuthState extends ChangeNotifier {
   bool _hasFetchedNearbyWorkers = false;
   bool _isWorkerAvailable = true;
 
-  // Mock fallbacks for demo & test compatibility
-  String _mockClientName = 'Lucía Fernández';
-  String _mockClientPhone = '+51 974 123 456';
-  String _mockClientEmail = 'lucia.fernandez@gmail.com';
-  String _mockClientDistrict = 'Santa Victoria, Chiclayo';
-  String _mockClientAddress = 'Calle Los Pinos 342, Dpto 201';
-
   AuthState({
     required this._sessionStorage,
     required this._localCache,
@@ -64,52 +57,42 @@ class AuthState extends ChangeNotifier {
   }
 
   // Profile getters & setters
-  String get clientName => _currentUser?.fullName ?? _mockClientName;
+  String get clientName => _currentUser?.fullName ?? '';
   set clientName(String val) {
     if (_currentUser != null) {
       _currentUser = _currentUser!.copyWith(fullName: val);
-    } else {
-      _mockClientName = val;
     }
     notifyListeners();
   }
 
-  String get clientPhone => _currentUser?.phone ?? _mockClientPhone;
+  String get clientPhone => _currentUser?.phone ?? '';
   set clientPhone(String val) {
     if (_currentUser != null) {
       _currentUser = _currentUser!.copyWith(phone: val);
-    } else {
-      _mockClientPhone = val;
     }
     notifyListeners();
   }
 
-  String get clientEmail => _currentUser?.email ?? _mockClientEmail;
+  String get clientEmail => _currentUser?.email ?? '';
   set clientEmail(String val) {
     if (_currentUser != null) {
       _currentUser = _currentUser!.copyWith(email: val);
-    } else {
-      _mockClientEmail = val;
     }
     notifyListeners();
   }
 
-  String get clientDistrict => _currentUser?.district ?? _mockClientDistrict;
+  String get clientDistrict => _currentUser?.district ?? '';
   set clientDistrict(String val) {
     if (_currentUser != null) {
       _currentUser = _currentUser!.copyWith(district: val);
-    } else {
-      _mockClientDistrict = val;
     }
     notifyListeners();
   }
 
-  String get clientAddress => _currentUser?.address ?? _mockClientAddress;
+  String get clientAddress => _currentUser?.address ?? '';
   set clientAddress(String val) {
     if (_currentUser != null) {
       _currentUser = _currentUser!.copyWith(address: val);
-    } else {
-      _mockClientAddress = val;
     }
     notifyListeners();
   }

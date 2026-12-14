@@ -27,10 +27,12 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
       backgroundColor: AppColors.canvas,
       appBar: AppBar(
         title: const Text('Modo de Uso'),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
+        leading: Navigator.of(context).canPop()
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => Navigator.of(context).maybePop(),
+              )
+            : null,
       ),
       body: SafeArea(
         child: LayoutBuilder(

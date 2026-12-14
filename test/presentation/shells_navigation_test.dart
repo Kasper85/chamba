@@ -8,7 +8,7 @@ import 'package:chamba/core/theme/app_theme.dart';
 void main() {
   group('Shells Navigation Tests', () {
     testWidgets('ClientShell renders all 4 tabs and switches between them', (tester) async {
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -42,11 +42,11 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Mi Perfil'), findsOneWidget);
-      expect(find.text('Lucía Fernández'), findsOneWidget);
+      expect(find.text('Cerrar Sesión'), findsOneWidget);
     });
 
     testWidgets('WorkerShell renders all 4 tabs and switches between them', (tester) async {
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
       appState.switchRole(UserRole.worker);
 
       await tester.pumpWidget(

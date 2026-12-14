@@ -445,8 +445,8 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
                 child: OutlinedButton.icon(
                   onPressed: () {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Llamando al cliente ${_job.clientName}...'),
+                      const SnackBar(
+                        content: Text('Las llamadas estarán disponibles próximamente.'),
                         behavior: SnackBarBehavior.floating,
                       ),
                     );

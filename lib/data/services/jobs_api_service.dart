@@ -155,6 +155,25 @@ class JobsApiService {
     return Bid.fromJson(data);
   }
 
+  /// El técnico acepta la contraoferta del cliente.
+  Future<Bid> acceptCounterBid({
+    required String jobId,
+    required String bidId,
+    required double counterAmount,
+    String? token,
+  }) async {
+    final response = await apiClient.post(
+      '/api/v1/jobs/$jobId/bids/$bidId/accept-counter',
+      body: {'counterAmount': counterAmount},
+      token: token,
+    );
+
+    final data = response.data is Map<String, dynamic>
+        ? response.data as Map<String, dynamic>
+        : <String, dynamic>{};
+    return Bid.fromJson(data);
+  }
+
   /// El cliente acepta una oferta y retiene fondos en garantía en una sola operación (L1).
   Future<JobRequest> acceptBid({
     required String jobId,

@@ -287,6 +287,16 @@ void main() {
       eventsSocket: _FakeEventsSocket(apiClient: apiClient),
       useMockData: false,
     );
+    await appState.authState.setSession(
+      const UserAccount(
+        id: 'u-lima',
+        fullName: 'Ana Lima',
+        email: 'ana@test.pe',
+        phone: '999888777',
+        district: 'Lima - Miraflores',
+      ),
+      'jwt-123',
+    );
     appState.clientDistrict = 'Lima - Miraflores';
 
     await tester.pumpWidget(

@@ -1,150 +1,87 @@
-# CHAMBA — Alcance: arreglos v3
+# CHAMBA — Alcance: versión oficial (v4)
 
-Decisiones del dueño del 2026-12-10, tras probar el APK contra el backend real.
+Decisiones del dueño del 2026-12-14: la app se presenta como **versión oficial**. Nada puede aparentar que funciona sin funcionar, y no queda ningún texto de "demo".
 
-## Reglas de negocio vigentes
+Única concesión: **no se mueve dinero real**. El cliente se asigna saldo con un botón.
+
+## Reglas de negocio (no cambian)
 - Cliente paga **precio + S/ 2**; chambeador paga **8 %** de comisión. Precio mínimo **S/ 20**.
 - El **cliente elige** la oferta; nunca se asigna sola.
 - El dinero queda retenido **antes** de que salga el técnico.
 - Se libera cuando el cliente confirma o **solo a las 24 h** sin respuesta ni reclamo.
+- Un precio solo cambia si **las dos partes** lo aceptan.
 - PIN en puerta; fotos antes y después; disputas con soporte; calificación mutua.
-- Spec completa anterior: `git show 5f914ec:ALCANCE.md`.
+- Specs anteriores: `git show f45b1a6:ALCANCE.md` (v3) y `git show 5f914ec:ALCANCE.md`.
 
-Las referencias `archivo:línea` son de `main` en `6dfe19e`; compruébalas antes de tocar.
+## Reglas de honestidad (mandan sobre todo lo demás)
+1. La app **nunca** afirma algo que no hizo: ni "transferido", ni "enviado", ni "verificado".
+2. Si algo no se puede implementar de verdad, se **quita** de la interfaz. No se disfraza.
+3. Cuando falta configuración (almacenamiento, IA), se dice claro y se deja seguir a mano.
+4. Nada de datos inventados: nombres, teléfonos, DNI, saldos, posiciones, precios, reseñas.
 
 ---
 
-## L1 — Pagar al aceptar la oferta (app + backend)
-**Hoy:** al aceptar sale "Saldo insuficiente" con un solo botón "Entendido" y no hay dónde recargar (`received_bids_screen.dart:311-350`). El servidor tampoco exige depósito para avanzar.
+## V1 — Modo real por defecto
+- [ ] `USE_MOCKS` por defecto **`false`** y `API_BASE_URL` por defecto `https://chamba-api-qq09.onrender.com` (`lib/core/config/app_config.dart`). Los tests piden mocks de forma explícita.
+- [ ] Ningún dato de `MockData` es alcanzable en un APK compilado sin parámetros.
+- [ ] Quitar: cuentas de prueba del login, "averías de prueba" y sus precios fijos (`post_job_screen.dart`), técnicos de relleno (`client_home_screen.dart`), mensajes y notificaciones inventados (`chat_state.dart`), etiquetas y ramas "DEMO".
+- [ ] Borrar código muerto con datos falsos (p. ej. `worker_earnings_dashboard.dart`, confirmar que nadie lo usa).
 
-**Flujo pedido:**
-1. El cliente toca *Aceptar*. Si su saldo alcanza, confirma y se retiene.
-2. Si no alcanza: mensaje "No tienes saldo suficiente. ¿Quieres recargar?" → opciones **Yape/Plin (DEMO)** o **Tarjeta (DEMO)** → se recarga **exactamente lo que falta**, se retiene y la oferta queda aceptada.
-3. Si cancela, la oferta sigue pendiente y no se mueve dinero.
+## V2 — Saldo y pago
+- [ ] Botón pequeño **"Cargar saldo"** para el cliente (perfil o billetera), con montos S/ 50, 100 y 200. Muestra el saldo real.
+- [ ] Endpoint propio (p. ej. `POST /finance/topup`): solo la billetera del usuario autenticado, máximo S/ 500 por carga y S/ 2000 de saldo, asiento `DEPOSIT` en el libro mayor. Se apaga con `DISABLE_SELF_TOPUP=true`. `POST /finance/deposit` sigue restringido.
+- [ ] Al aceptar una oferta sin saldo: "Te faltan S/ X" → **Cargar saldo** → vuelve y completa la aceptación.
+- [ ] Desaparece la elección Yape/Plin/Tarjeta y los valores `YAPE_PLIN_DEMO` / `TARJETA_DEMO` (app y backend). Se paga con **Saldo CHAMBA**.
 
-**Criterios:**
-- [x] Aceptar + recargar (si falta) + retener es **una sola operación en el servidor**, que calcula el monto desde la oferta. Propuesta: `POST /jobs/:id/bids/:bidId/accept` con `paymentMethod` opcional; sin él y sin saldo, error con código `SALDO_INSUFICIENTE`, total, disponible y faltante.
-- [x] No puede existir una chamba `ACEPTADA` sin retención. Por eso **no hay plazo de 15 min para depositar**.
-- [x] El servidor rechaza `EN_CAMINO` y fases siguientes si no hay retención.
-- [x] `POST /finance/deposit` queda restringido a `SUPPORT`/`ADMIN`.
-- [x] La app ya no llama a retener y aceptar por separado, y un error de red no se muestra como "saldo insuficiente".
-- [x] El chambeador ve **"Pago asegurado: S/ X retenido"** antes de salir.
-- [x] Pruebas: saldo suficiente, insuficiente, doble toque (sin asientos duplicados).
+## V3 — Retiro del chambeador
+- [ ] "Retirar" crea una **solicitud real**: `POST /finance/withdraw` con monto y número Yape/Plin, asiento `WITHDRAW`, sin poder retirar más que lo disponible ni duplicar con doble toque.
+- [ ] La app muestra "Solicitud de retiro registrada" y el historial. **Nunca** dice que el dinero fue transferido.
+- [ ] El saldo mostrado es siempre el del libro mayor (sin S/ 480, sin "Nivel Plata").
 
-## L2 — PIN del técnico (app + backend)
-**Hoy:** el servidor oculta el PIN al técnico (`jobs.service.ts:307`), la app rellena el vacío con `4829` (`job_request.dart:149, 265`) y compara en el teléfono (`worker_job_tracking_view.dart:68, 82-99`). El PIN correcto sale como incorrecto.
+## V4 — Fotos antes y después
+- [ ] Cámara real (con `retrieveLostData`), subida al almacenamiento y URL guardada en la chamba (`photoBefore` / `photoAfter` ya existen en `update-job-phase.dto.ts`).
+- [ ] El cliente ve las dos fotos. Sin las etiquetas de texto fijas.
+- [ ] Portafolio: fotos reales de cámara o galería. Quitar "Simular carga".
 
-**Criterios:**
-- [x] El **servidor** valida el PIN (endpoint de verificación, y se vuelve a exigir al pasar a `EN_EJECUCION`).
-- [x] 5 intentos fallidos → espera de 5 minutos, controlada por el servidor y persistida.
-- [x] En modo real no hay PIN ni código por defecto (`4829`, `CH-1234`); el PIN solo lo ve el cliente.
-- [x] Pruebas: correcto, incorrecto, bloqueo, usuario que no es el técnico asignado.
+## V5 — Chat
+- [ ] Chat real entre cliente y técnico asignado, solo texto, sobre lo que ya existe (`/jobs/:jobId/messages` y eventos `chatMessageReceived`). Historial y bandeja de mensajes reales.
+- [ ] Sin contraofertas dentro del chat: el precio se negocia en la tarjeta de oferta.
 
-## L3 — Pagar al técnico al confirmar (backend + app)
-**Hoy:** confirmar solo marca `COMPLETADA` (`jobs.service.ts:608`); el dinero únicamente se libera en el cron (`:704`), que ya no ve esa chamba. La app dice "Pago liberado".
+## V6 — Llamar y ubicación
+- [ ] "Llamar" abre el marcador (`url_launcher`, `tel:`) con el teléfono real de la otra parte, solo si la chamba está aceptada. Sin teléfono, no hay botón.
+- [ ] Teléfono obligatorio en el registro o antes de publicar/ofertar.
+- [ ] El mapa de seguimiento usa la **posición real** del técnico mientras está `EN_CAMINO` (envío periódico y `workerLocationUpdated`). Hoy la inventa: `client_job_tracking_view.dart:200`. Sin posición: "Esperando ubicación".
 
-**Criterios:**
-- [x] Confirmar libera el pago (con 8 % de comisión) en la misma transacción; si falla, la chamba no queda `COMPLETADA`.
-- [x] Antes de liberar: diálogo **"¿Seguro? No se podrá deshacer."**
-- [x] Confirmar dos veces, o confirmar y que luego corra el cron, no duplica asientos.
-- [x] El chambeador ve el ingreso en su billetera.
-- [x] Anotar en el registro que las chambas ya completadas sin pago quedan retenidas (no tocar la base).
+## V7 — Identidad y confianza
+- [ ] Quitar afirmaciones falsas: "DNI Verificado con RENIEC", "Antecedentes policiales limpios", "100 % técnicos verificados", insignias "verificado" y la validación de DNI de mentira (`welcome_screen.dart`, `chamba_badge.dart`, `received_bid_card.dart`, `user_profile_screen.dart`, etc.). Revisar toda promesa de garantía: debe corresponder a algo real.
+- [ ] En su lugar, decir lo que sí existe: pago en custodia, PIN en puerta, fotos antes y después, calificaciones y disputas.
+- [ ] El DNI que escribe el técnico se valida (8 dígitos), se guarda en el servidor (migración aditiva y anulable) y se muestra enmascarado como **"declarado"**. Sin `72384910`.
 
-## L4 — Reportar un problema (app + backend)
-**Hoy:** `job_confirmation_screen.dart` (`_handleReportProblem`) solo cambia la fase; no crea ninguna disputa.
+## V8 — Soporte
+- [ ] "Contactar soporte" crea un ticket real (modelo `SupportTicket` ya existe, falta su API). El usuario ve sus tickets y la respuesta.
+- [ ] Panel mínimo para cuentas de soporte (`SUPPORT_EMAILS` o rol `SUPPORT`/`ADMIN`): lista de disputas y tickets, recomendación de la IA, resolver disputa, responder ticket. Nadie más puede entrar (probarlo).
+- [ ] Teléfono y correo de soporte vienen de `--dart-define=SUPPORT_PHONE` y `SUPPORT_EMAIL`; si están vacíos, no se muestran. Sin `+51 974 812 345`.
 
-**Criterios:**
-- [x] La app llama a `POST /disputes/jobs/:jobId/open` con **motivo obligatorio** (foto opcional solo si el backend ya la admite).
-- [x] `PUT /jobs/:id/phase` ya no permite pasar a `EN_DISPUTA`.
-- [x] La disputa se ve en la pantalla de detalle y los fondos quedan congelados (el cron la salta).
+## V9 — IA
+- [ ] Si Gemini no está configurado o falla, se dice "La IA no está disponible, completa los datos a mano". **Sin** diagnóstico, precios ni materiales inventados (`ai.service.ts`, `fallbackDiagnosis`).
 
-## L5 — Cambios en vivo (app)
-**Hoy:** el backend emite `jobPhaseUpdated`, `jobCancelled`, `jobAutoReleased`, `disputeOpened`, `disputeResolved`, pero la app no los escucha.
+## V10 — Ajustes y sesión
+- [ ] Cada interruptor de Ajustes guarda su valor y tiene un efecto comprobable (avisos dentro de la app, sonido/vibración de oferta, compartir ubicación). El que no pueda tenerlo, se quita.
+- [ ] Sesión vencida (401): cierra sesión sola y lleva al login con un mensaje (`onUnauthorized` no está conectado).
 
-**Criterios:**
-- [x] La pantalla de la otra parte se actualiza sola; ambos entran a la sala de la chamba.
-- [x] Al reconectar o volver a la app se vuelve a consultar el estado.
-- [x] **Sin** avisos o banners adicionales.
+## V11 — Arreglos ya hechos, sin probar en dispositivo
+Están en el código pero solo pasaron pruebas automáticas. **Verificarlos en el emulador**:
+- [ ] Contraoferta: cliente propone → técnico acepta en "Mis Trabajos" → se cobra ese precio. Sin aceptación, se cobra el original.
+- [ ] Subida de foto y audio con URL prefirmada.
+- [ ] Apelación de disputa (dos campos obligatorios).
+- [ ] Modelo `gemini-3.5-flash-lite`, espera de 60 s, recibo sin desbordamiento, botón Atrás del selector de rol, "Negociando" tras la primera oferta.
 
-## L6 — Una sola oferta activa por técnico (app + backend)
-**Hoy:** la app envía la oferta por Socket.IO y por REST a la vez (`jobs_state.dart:709-739`) y el servidor no impide ofertas repetidas.
-
-**Criterios:**
-- [x] En modo real la oferta se envía **solo por REST**.
-- [x] Segunda oferta activa del mismo técnico en la misma chamba → `409`, comprobado dentro de una transacción. **No** agregues índice único (puede haber duplicados en producción y rompería el despliegue).
-- [x] Botón **"Retirar mi oferta"**; después puede enviar una nueva. Estado nuevo `RETIRADA` en `BidStatus` con su migración; el cliente no ve las retiradas.
-- [x] El botón de enviar se bloquea mientras espera respuesta.
-- [x] La oferta entrante muestra los datos reales del técnico, no `4.9 / 42 / verificado` fijos (`jobs_state.dart:1088-1090`).
-
-## L7 — Oferta y tarifa claras (app)
-- [x] La tarjeta de oferta muestra **"S/ 70 + S/ 2 = S/ 72"** (según la oferta o contraoferta).
-- [x] Al publicar se avisa la tarifa de S/ 2.
-- [x] Si la oferta iguala el presupuesto: etiqueta **"Acepta tu precio"**. No se asigna sola.
-
-## L7b — Correcciones de la revisión de L1–L7 (backend) · hacer ANTES de L8
-Encontradas leyendo el código; ninguna prueba actual las cubre.
-
-**1. Endpoints de dinero abiertos.** `POST /finance/escrow/hold`, `/release` y `/refund` siguen disponibles para cualquier usuario (`finance.controller.ts`):
-- Retener S/ 1 en una chamba y luego aceptar: `acceptBid` encuentra una retención y no cobra más, pero al confirmar el técnico recibe el precio completo.
-- `release` admite un `amount` mayor que lo retenido y un `workerUserId` cualquiera: crea saldo de la nada.
-- Tras un `refund`, `releaseEscrow` paga igual, porque solo mira `RELEASE_ESCROW`.
-
-- [x] Los tres endpoints quedan restringidos a `SUPPORT`/`ADMIN`; quitar de la app los métodos que ya no se usan.
-- [x] `acceptBid` y el paso a `EN_CAMINO` exigen una retención igual a precio + S/ 2 y no reembolsada.
-- [x] `releaseEscrow` rechaza montos mayores que lo retenido y chambas ya reembolsadas.
-
-**2. Se puede aceptar una oferta retirada.** `acceptBid` no revisa el estado de la oferta.
-- [x] Solo se aceptan ofertas `PENDIENTE` o `CONTRAOFERTA` (sin romper la idempotencia del doble toque).
-- [x] Al rechazar las demás ofertas no se pisa el estado `RETIRADA`.
-
-**3. Límite de PIN con peticiones simultáneas.** El contador se lee y luego se escribe.
-- [x] Incremento atómico, para que no se puedan superar los 5 intentos en paralelo.
-
-- [x] Una prueba unitaria por cada caso anterior.
-
-## L8 — Foto con cámara en SOS (app)
-**Hoy:** al tomar la foto la app vuelve al inicio. Causa probable (**sin reproducir**): Android recrea la actividad y no se usa `retrieveLostData()`.
-
-La foto sirve para que **la IA detecte el problema**.
-
-**Criterios:**
-- [x] Guardar el borrador antes de abrir la cámara.
-- [x] Recuperar la foto, volver al formulario SOS con lo escrito y continuar el análisis.
-- [x] Registrar los pasos de prueba con "No mantener actividades" activado.
-
-## L9 — Foto de galería: "No se pudo subir la foto" (app + backend + configuración)
-**Causa probable (sin confirmar):** faltan las variables `R2_*` en Render y `storage.service.ts:25-32` firma URLs con credenciales falsas.
-
-**Criterios:**
-- [x] Sin `R2_*`, el backend responde un error claro en vez de firmar una URL falsa.
-- [x] La app codifica el nombre del archivo y envía el tipo MIME real.
-- [x] El mensaje explica qué falló y deja seguir llenando la solicitud.
-- [x] Sin `GEMINI_API_KEY` la IA usa un respaldo que **no mira la foto**: la app debe decirlo, no presentarlo como diagnóstico real.
-- [x] En el registro, lista de variables que el compañero debe cargar en Render y si el bucket necesita CORS.
-
-## L10 — Nota de voz real (app)
-**Hoy:** un temporizador simula la grabación y se inventa una transcripción (`send_bid_screen.dart:88-149, 206-230`). El backend ya acepta `voiceNoteUrl` y subir audio.
-
-**Criterios:**
-- [x] Grabar de verdad (máx. 15 s), con permiso de micrófono en Android.
-- [x] Subir el audio, enviar `voiceNoteUrl` y reproducirlo en la tarjeta del cliente.
-- [x] Sin transcripción inventada; "con nota de voz" solo si el audio se subió.
-- [x] Si falla la subida, se avisa y se puede enviar la oferta sin audio.
-- [ ] Probarlo de punta a punta depende de que L9 tenga `R2_*` configurado; si no, dejarlo anotado como no verificado.
-
-## L11 — Métodos de pago y chat (app)
-- [x] Quitar **"Efectivo contra entrega"** de todas partes.
-- [x] El método elegido (Yape/Plin o Tarjeta, DEMO) se guarda y aparece preseleccionado en la recarga de L1; sin número de tarjeta inventado.
-- [x] El chat solo es local: marcarlo como **"Próximamente"**, sin simular envíos.
-
-## L12 — Revisión general y entrega
-- [x] `flutter analyze`, `flutter test`, build y pruebas del backend.
-- [ ] APK con `--dart-define=USE_MOCKS=false --dart-define=API_BASE_URL=<URL de Render>`. Si no tienes la URL, **no la inventes**: deja el comando y pídela.
-- [x] Informe final en el registro: qué quedó, qué no se pudo verificar, **qué debe hacer el compañero** (redesplegar, variables) y pasos de prueba para el dueño, loop por loop.
-- [x] Mencionar que el APK nuevo necesita el backend nuevo, y que en el plan gratis de Render la liberación automática puede retrasarse si el servidor está dormido.
+## V12 — Todo botón funciona
+- [ ] Repasar el inventario `odd/mapeo/03-botones.md`: cada botón queda **FUNCIONA** o se quita. Incluye los **36 NO PROBADO** y los estados de error (sin internet, sin saldo, PIN incorrecto, permisos denegados).
+- [ ] Búsqueda final en `lib/`: ningún texto visible con `demo`, `simul`, `de prueba`, `próximamente`, `prototipo` ni los datos inventados.
 
 ## Fuera de alcance
-- Perfiles de cliente y chambeador (salvo lo de L11): se verán más adelante.
-- Verificación de DNI: se queda como está. El registro real, para cuentas nuevas, es una fase futura.
-- Número y correo de soporte: se quedan; el soporte va por una aplicación externa.
-- Apelación, recomendación de IA en disputas y direcciones: no tocar.
+- Dinero real y pasarela de pagos.
+- Verificación oficial de identidad (RENIEC) y antecedentes.
+- Notificaciones push con la app cerrada (requieren un proyecto Firebase del dueño).
+- Recuperar contraseña por correo (no hay servicio de correo configurado y la app no tiene esa pantalla).

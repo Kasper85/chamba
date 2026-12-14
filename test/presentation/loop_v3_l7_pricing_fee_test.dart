@@ -7,7 +7,7 @@ import 'package:chamba/presentation/widgets/bids/received_bid_card.dart';
 
 void main() {
   testWidgets('L7: ReceivedBidCard shows S/ X + S/ 2 = S/ (X+2) and Acepta tu precio badge', (tester) async {
-    final appState = AppState();
+    final appState = AppState(useMockData: true);
     final worker = appState.workers.first;
     final matchingBid = Bid(
       id: 'b1',
@@ -47,7 +47,7 @@ void main() {
     expect(find.text('S/ 70 + S/ 2 = S/ 72'), findsOneWidget);
     expect(find.textContaining('Acepta tu precio'), findsOneWidget);
 
-    // Contraoferta uses counterAmount
+    // Una contraoferta pendiente no cambia el precio: falta que el técnico acepte.
     final counteredBid = matchingBid.copyWith(counterAmount: 65);
     await tester.pumpWidget(
       MaterialApp(
@@ -69,13 +69,14 @@ void main() {
       ),
     );
 
-    expect(find.text('S/ 65 + S/ 2 = S/ 67'), findsOneWidget);
+    expect(find.text('S/ 70 + S/ 2 = S/ 72'), findsOneWidget);
+    expect(find.text('Propusiste S/ 65 · esperando al técnico'), findsOneWidget);
     expect(find.textContaining('Acepta tu precio'), findsNothing);
     appState.dispose();
   });
 
   testWidgets('L7: PostJobScreen displays S/ 2.00 service fee notice', (tester) async {
-    final appState = AppState();
+    final appState = AppState(useMockData: true);
     await tester.pumpWidget(
       MaterialApp(
         home: PostJobScreen(appState: appState),

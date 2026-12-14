@@ -10,7 +10,7 @@ void main() {
     late AppState appState;
 
     setUp(() {
-      appState = AppState();
+      appState = AppState(useMockData: true);
       // Agregamos solicitudes para probar el cómputo dinámico de métricas
       final job1 = JobRequest(
         id: 'job-l9-1',

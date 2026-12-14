@@ -49,6 +49,7 @@ void main() {
       sessionStorage: _FakeSessionStorage(),
       localCache: cache,
       eventsSocket: _FakeSocket(),
+      useMockData: true,
     );
 
     expect(appState.preferredPaymentMethod, 'YAPE_PLIN_DEMO');
@@ -61,6 +62,7 @@ void main() {
       sessionStorage: _FakeSessionStorage(),
       localCache: LocalCacheService(storage: mem),
       eventsSocket: _FakeSocket(),
+      useMockData: true,
     );
     await restored.restoreSession();
     expect(restored.preferredPaymentMethod, 'TARJETA_DEMO');
@@ -73,6 +75,7 @@ void main() {
       sessionStorage: _FakeSessionStorage(),
       localCache: LocalCacheService(storage: _MemStorage()),
       eventsSocket: _FakeSocket(),
+      useMockData: true,
     );
 
     await tester.pumpWidget(

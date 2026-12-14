@@ -34,6 +34,8 @@ class _DisputeDetailScreenState extends State<DisputeDetailScreen> {
   bool _isLoading = false;
   DisputeDetailData? _disputeData;
   final _statementController = TextEditingController();
+  final _appealReasonController = TextEditingController();
+  final _appealEvidenceController = TextEditingController();
 
   @override
   void initState() {
@@ -71,6 +73,7 @@ class _DisputeDetailScreenState extends State<DisputeDetailScreen> {
       if (data != null && mounted) {
         setState(() {
           _disputeData = data;
+          _hasAppealed = data.appealsCount >= 1;
           if (data.isResolved) {
             _isResolved = true;
             _job = _job.copyWith(status: JobStatus.completed);
@@ -89,6 +92,8 @@ class _DisputeDetailScreenState extends State<DisputeDetailScreen> {
     widget.appState.leaveJobRoom(_job.id);
     widget.appState.removeListener(_onStateChange);
     _statementController.dispose();
+    _appealReasonController.dispose();
+    _appealEvidenceController.dispose();
     super.dispose();
   }
 
@@ -174,35 +179,85 @@ class _DisputeDetailScreenState extends State<DisputeDetailScreen> {
       return;
     }
 
+    String? error;
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Presentar Apelación Única'),
-        content: const Text(
-          'Solo se admite una sola apelación si cuentas con nueva evidencia fotográfica o documental que no haya sido presentada antes.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              setState(() => _hasAppealed = true);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Apelación enviada a revisión de soporte.'),
-                  backgroundColor: AppColors.secondary,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Presentar Apelación Única'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Solo se admite una sola apelación si cuentas con nueva evidencia que no haya sido presentada antes.',
                 ),
-              );
-            },
-            child: const Text('Enviar Apelación', style: TextStyle(color: Colors.white)),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _appealReasonController,
+                  decoration: const InputDecoration(labelText: '¿Por qué apelas?'),
+                  maxLines: 2,
+                ),
+                TextField(
+                  controller: _appealEvidenceController,
+                  decoration: InputDecoration(
+                    labelText: 'Nueva evidencia',
+                    errorText: error,
+                  ),
+                  maxLines: 2,
+                ),
+              ],
+            ),
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancelar'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+              onPressed: () {
+                final reason = _appealReasonController.text.trim();
+                final evidence = _appealEvidenceController.text.trim();
+                if (reason.isEmpty || evidence.isEmpty) {
+                  setDialogState(() => error = 'Completa los dos campos');
+                  return;
+                }
+                Navigator.of(ctx).pop();
+                _sendAppeal(reason, evidence);
+              },
+              child: const Text('Enviar Apelación', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
       ),
     );
+  }
+
+  Future<void> _sendAppeal(String reason, String evidence) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await widget.appState.appealDispute(
+        disputeId: _disputeData?.id ?? '',
+        appealReason: reason,
+        newEvidence: evidence,
+      );
+      if (!mounted) return;
+      setState(() => _hasAppealed = true);
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Apelación enviada a revisión de soporte.'),
+          backgroundColor: AppColors.secondary,
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('No se pudo enviar la apelación: $e'),
+          backgroundColor: AppColors.sosRed,
+        ),
+      );
+    }
   }
 
   @override

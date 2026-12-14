@@ -8,7 +8,7 @@ void main() {
     late AppState state;
 
     setUp(() {
-      state = AppState();
+      state = AppState(useMockData: true);
     });
 
     test('Full lifecycle: create job -> receive bids -> counter -> accept -> arrival -> complete -> pay -> rate', () {
@@ -58,6 +58,19 @@ void main() {
       final counteredJob = state.jobs.firstWhere((j) => j.id == job.id);
       expect(counteredJob.bids.first.counterAmount, 130.0);
       expect(counteredJob.bids.first.status, BidStatus.countered);
+
+      // El técnico acepta la contraoferta: recién ahí cambia el precio.
+      state.switchRole(UserRole.worker);
+      state.acceptCounterBid(
+        jobId: job.id,
+        bidId: firstBid.id,
+        counterAmount: 130.0,
+      );
+      final agreedBid =
+          state.jobs.firstWhere((j) => j.id == job.id).bids.first;
+      expect(agreedBid.amount, 130.0);
+      expect(agreedBid.counterAmount, isNull);
+      state.switchRole(UserRole.client);
 
       // 4. Client accepts the deal
       state.acceptBid(jobId: job.id, bidId: firstBid.id);
@@ -123,6 +136,17 @@ void main() {
     });
 
     test('Notification center tracks user events and allows marking read', () {
+      state.createJobRequest(
+        categoryId: 'gasfiteria',
+        categoryName: 'Gasfitería',
+        title: 'Reparación de prueba',
+        description: 'Prueba de notificaciones reales',
+        district: 'Chiclayo',
+        address: 'Av. Balta 100',
+        reference: 'Esquina',
+        urgency: 'Urgente (Hoy)',
+        budget: 50,
+      );
       expect(state.notifications.isNotEmpty, isTrue);
       final initialUnread = state.unreadNotificationsCount;
       expect(initialUnread, greaterThanOrEqualTo(1));

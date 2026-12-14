@@ -5,7 +5,6 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/chamba_button.dart';
 import '../../core/widgets/chamba_card.dart';
-import '../../core/widgets/chamba_badge.dart';
 import '../../data/models/category.dart';
 import '../../data/models/job_request.dart';
 import '../../data/models/worker_profile.dart';
@@ -612,7 +611,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
 
   Widget _buildNearbyTechniciansSection() {
     final nearbyWorkers = _appState.nearbyWorkers;
-    final fallbackWorkers = _appState.workers;
     final isLoading = _appState.isLoadingNearbyWorkers;
     final error = _appState.nearbyWorkersError;
     final hasFetched = _appState.hasFetchedNearbyWorkers;
@@ -820,9 +818,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         ] else if (nearbyWorkers.isNotEmpty) ...[
           // Real backend workers list (sorted by distance)
           ...nearbyWorkers.map((worker) => _buildWorkerCard(worker)),
-        ] else ...[
-          // Initial demo fallback
-          ...fallbackWorkers.map((worker) => _buildWorkerCard(worker)),
         ],
       ],
     );
@@ -879,24 +874,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                                     ),
                                   ),
                                 ),
-                                if (!isReal) ...[
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.surfaceContainer,
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      'DEMO',
-                                      style: AppTypography.labelSm.copyWith(
-                                        color: AppColors.muted,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 9,
-                                      ),
-                                    ),
-                                  ),
-                                ],
                               ],
                             ),
                           ),
@@ -978,18 +955,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                 const Icon(Icons.chevron_right, color: AppColors.muted),
               ],
             ),
-            if (!isReal &&
-                (worker.isIdVerified == true ||
-                    worker.hasCleanRecord == true ||
-                    worker.offersWarranty == true)) ...[
-              const SizedBox(height: 10),
-              // Trust Shield Micro Row only for DEMO data
-              TrustShieldBadgesRow(
-                isIdVerified: worker.isIdVerified ?? true,
-                hasCleanRecord: worker.hasCleanRecord ?? true,
-                offersWarranty: worker.offersWarranty ?? true,
-              ),
-            ],
           ],
         ),
       ),

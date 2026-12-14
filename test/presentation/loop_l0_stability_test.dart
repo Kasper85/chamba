@@ -15,7 +15,7 @@ void main() {
     testWidgets(
       'AppShellGate handles 10 consecutive role switches without crash',
       (tester) async {
-        final appState = AppState();
+        final appState = AppState(useMockData: true);
 
         await tester.pumpWidget(
           MaterialApp(
@@ -52,7 +52,7 @@ void main() {
     );
 
     testWidgets('RoleSwitcherPill is eliminated from headers', (tester) async {
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -76,7 +76,7 @@ void main() {
     testWidgets(
       'ClientHomeScreen uses clientJobs count equal to appState.clientJobs',
       (tester) async {
-        final appState = AppState();
+        final appState = AppState(useMockData: true);
 
         await tester.pumpWidget(
           MaterialApp(
@@ -94,7 +94,7 @@ void main() {
     testWidgets('Worker cabecita switches to Mi Perfil tab in WorkerShell', (
       tester,
     ) async {
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
       appState.switchRole(UserRole.worker);
 
       await tester.pumpWidget(
@@ -122,7 +122,7 @@ void main() {
     testWidgets('UserProfileScreen does NOT have Elegir Modo de Uso tile', (
       tester,
     ) async {
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
 
       await tester.pumpWidget(
         MaterialApp(

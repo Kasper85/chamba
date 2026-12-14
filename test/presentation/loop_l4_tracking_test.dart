@@ -31,7 +31,7 @@ void main() {
   );
 
   setUp(() {
-    appState = AppState();
+    appState = AppState(useMockData: true);
   });
 
   group('Loop L4 - Seguimiento por Rol (Cliente y Chambeador)', () {

@@ -103,6 +103,7 @@ void main() {
       localCache: LocalCacheService(storage: _MemStorage()),
       eventsSocket: fakeSocket,
       jobsApi: spyJobsApi,
+      useMockData: true,
     );
 
     final job = appState.jobs.first;
@@ -179,6 +180,7 @@ void main() {
       sessionStorage: _FakeSessionStorage(),
       localCache: LocalCacheService(storage: _MemStorage()),
       eventsSocket: fakeSocket,
+      useMockData: true,
     );
     final job = appState.jobs.first.copyWith(status: JobStatus.onTheWay);
 

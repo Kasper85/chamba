@@ -1,39 +1,44 @@
-# AGENTS.md — CHAMBA · Fase actual: IMPLEMENTACIÓN de arreglos v3
+# AGENTS.md — CHAMBA · Fase actual: VERSIÓN OFICIAL (implementar, probar y corregir en loop)
 
 Proyecto: app **Flutter** (`lib/`) + backend **NestJS + Prisma** (`backend/`), marketplace de servicios del hogar en Chiclayo con dos roles: cliente y chambeador.
 
-**Qué hacer está en [`ALCANCE.md`](ALCANCE.md).** El análisis previo está en `odd/tasks/analisis-v3.md`; úsalo como referencia, pero si contradice a `ALCANCE.md`, manda `ALCANCE.md`.
+- **Qué debe hacer la app:** [`ALCANCE.md`](ALCANCE.md) (V1–V12).
+- **Cómo trabajar y en qué orden:** `odd/tasks/version-oficial.md` (documento de feature ODD).
+- **Punto de partida:** el mapeo en `odd/mapeo/` (resumen, código, flujos, botones).
 
-## Modo de trabajo (loop continuo)
-- Haz los loops **en orden**, uno tras otro, sin pedir permiso entre ellos. El dueño revisa al final.
-- Un loop está cerrado cuando cumple sus criterios, pasan las pruebas y queda registrado y commiteado.
-- Si algo te bloquea (falta un dato, una credencial o una decisión), anótalo como pendiente, sigue con lo que no dependa de ello y **no inventes**.
-- **Registro ODD:** `odd/tasks/arreglos-v3-registro.md`, una entrada por loop: Qué · Por qué · Para qué · Archivos · Pruebas (con resultado real) · Decisiones · Pendiente. No crees otros `.md`.
+## Modo continuo (pedido por el dueño)
+- Haz todas las tareas seguidas, en un solo loop. No pidas confirmación ni envíes reportes parciales: **habla con el dueño solo cuando todo esté terminado**.
+- El avance se guarda en el documento ODD y en Engram, no en el chat.
+- Si la sesión se corta, retoma desde las Tasks y el Log sin preguntar.
 
-## Pruebas por loop
-- App: `flutter analyze` y `flutter test`.
-- Backend: `npm run build` y `npm test` (solo pruebas unitarias que **no** se conecten a una base de datos).
-- **No compiles APK ni uses emulador/Mobile MCP en cada loop**; solo en el loop final.
-- Si una prueba falla, dilo con su salida. No marques como probado lo que no se ejecutó.
+## El loop de cada tarea
+1. Leer su sección de `ALCANCE.md` y el código actual.
+2. Implementar, con pruebas automáticas del comportamiento nuevo.
+3. `flutter analyze`, `flutter test`, y en `backend/`: `npm run build` y `npm test`.
+4. Probar en el emulador contra el **backend local**, con captura de cada flujo.
+5. **Si algo falla, corrígelo ahí mismo y vuelve al paso 3.** No pases a la siguiente con algo roto.
+6. Marcar los criterios con evidencia, hacer commit y guardar en Engram.
 
-## Despliegue y base de datos
-- Backend en **Render** (`render.yaml`, servicio `chamba-api`). Lo redespliega el compañero de equipo: **no lo levantes en local ni lo redespliegues.**
-- Base de datos en **Supabase**, compartida y tratada como producción. `backend/.env` puede apuntar a ella.
-- **Prohibido** conectarse a la base: nada de `prisma migrate dev/deploy`, `db push`, `seed`, SQL, e2e ni scripts que lean o escriban datos. `prisma generate` sí está permitido.
-- Las migraciones se **escriben como archivo** en `backend/prisma/migrations/` (a mano o con `prisma migrate diff` entre esquemas, sin conexión). Render las aplica al arrancar. Nunca incluyas un `DROP` del índice PostGIS `worker_profiles_location_idx`.
+Tras 5 intentos sin éxito: deja el código estable, anota la tarea como BLOQUEADA con la causa y sigue con las demás.
+
+## Entorno: todo local
+- **Base de datos local** (PostgreSQL + PostGIS). La de Supabase es **compartida y se trata como producción**: prohibido conectarse a ella (Prisma, SQL, seeds, scripts, e2e).
+- `backend/.env` puede apuntar a producción. **Nunca** ejecutes Prisma, el backend, seeds ni e2e sin cargar antes, **en el mismo comando**, `odd/scripts/entorno-local.ps1`:
+  ```powershell
+  . .\odd\scripts\entorno-local.ps1; cd backend; npx prisma migrate deploy
+  ```
+- App contra el backend local: `flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000`
+- Contra Render, solo lectura (`GET`); no crees ni modifiques datos.
 
 ## Git
-- Trabaja en la rama `feature/arreglos-v3`, creada desde `main`.
-- **Un commit local por loop cerrado.** Nunca commitees en `main`, nunca hagas push ni merge, nunca reescribas historia (`--amend`, `rebase`, `reset --hard`, `push --force`).
-- No incluyas en los commits el cambio local de `README.md` ni la carpeta `ios/`.
+- Trabaja en la rama `feature/version-oficial`. Un commit por tarea terminada.
+- **Prohibido** `push`, `merge` a `main`, `reset --hard` y reescribir historia. Cada push a `main` despliega producción: eso lo decide el dueño.
+- No incluyas `.env`, `ios/`, `pubspec.lock` sin cambios de dependencias, ni nada de `odd/`.
 
-## Reglas del producto
-- **Dinero:** el ledger es la fuente de verdad; el saldo nunca es negativo; los montos los calcula el servidor. Operaciones de dinero en una sola transacción e idempotentes.
-- **Pagos 100 % simulados.** Sin pasarelas reales; no pidas números de tarjeta ni credenciales de pago.
-- **Prohibido** un botón de recarga libre que consuma `POST /finance/deposit`. La única recarga permitida es la atada a una chamba (L1).
-- **Honestidad de UI:** nada de datos inventados ni "éxito" falso; lo simulado dice "DEMO"; con `USE_MOCKS=false` un error de red se muestra, no cae a mocks. *Excepción decidida por el dueño:* la verificación de DNI en demo se queda como está en esta fase.
-- **Sin botones muertos.**
-- **Privacidad:** no mostrar correos; la dirección exacta y el teléfono del cliente se revelan al chambeador solo tras el pago retenido.
-- **Seguridad:** no commitear `.env` ni secretos; no loguear tokens ni PIN; validar entradas en el backend.
-- La IA recomienda, no decide, y nunca mueve dinero.
-- El modo demo (`USE_MOCKS=true`) debe seguir funcionando.
+## Seguridad y honestidad
+- No leas ni copies secretos; no pongas claves ni contraseñas en el chat ni en el repositorio.
+- No ingreses datos reales, tarjetas ni DNI reales.
+- Todo gratis: no uses servicios de pago ni que pidan tarjeta.
+- Migraciones solo **aditivas** (columnas anulables, sin borrar ni renombrar).
+- No debilites pruebas ni seguridad para que algo "pase". Si una prueba cambia porque cambió la regla, anótalo en el Log.
+- **Nada se marca "funciona" sin haberlo visto en el emulador.** Lo que no se pudo probar se dice tal cual.

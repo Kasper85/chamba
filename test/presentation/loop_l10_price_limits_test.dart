@@ -9,7 +9,7 @@ void main() {
     late AppState appState;
 
     setUp(() {
-      appState = AppState();
+      appState = AppState(useMockData: true);
     });
 
     testWidgets('PriceDialStepper tiene piso mínimo duro de S/ 20.0', (WidgetTester tester) async {

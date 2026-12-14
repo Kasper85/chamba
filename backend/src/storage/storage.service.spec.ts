@@ -52,6 +52,17 @@ describe('StorageService', () => {
     expect(res.expiresIn).toBe(900);
   });
 
+  it('no firma un checksum de archivo vacío en la URL de subida', async () => {
+    const res = await service.createPresignedUploadUrl({
+      filename: 'foto.jpg',
+      contentType: 'image/jpeg',
+      folder: 'diagnostics',
+    });
+
+    expect(res.uploadUrl).not.toContain('x-amz-checksum');
+    expect(res.uploadUrl).not.toContain('x-amz-sdk-checksum-algorithm');
+  });
+
   it('debe sanitizar nombres de archivo sospechosos o con caracteres especiales', async () => {
     const res = await service.createPresignedUploadUrl({
       filename: '../../malicious script & <tag>.png',

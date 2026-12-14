@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../core/config/app_config.dart';
-import '../../data/mock/mock_data.dart';
 import '../../data/models/app_notification.dart';
 import '../../data/models/chat_message.dart';
 import '../../data/models/job_request.dart';
@@ -17,38 +16,7 @@ class ChatState extends ChangeNotifier {
     this._chatApi,
     bool? useMockData,
   }) : _useMockData = useMockData ?? AppConfig.useMockData {
-    _chatMessages =
-        _useMockData ? List.from(MockData.initialChatMessages) : [];
-    if (_useMockData) {
-      _notifications.addAll([
-      AppNotification(
-        id: 'notif-1',
-        title: '¡Nueva oferta recibida!',
-        body:
-            'Jorge Quispe ha enviado una propuesta por S/. 75 para tu solicitud de Gasfitería.',
-        timestamp: DateTime.now().subtract(const Duration(minutes: 15)),
-        relatedJobId: 'job-101',
-        icon: Icons.local_offer_rounded,
-      ),
-      AppNotification(
-        id: 'notif-2',
-        title: 'Oferta recibida de Manuel S.',
-        body:
-            'Manuel Santisteban aceptó tu presupuesto de S/. 60. Llega en 40 min.',
-        timestamp: DateTime.now().subtract(const Duration(minutes: 25)),
-        relatedJobId: 'job-101',
-        icon: Icons.handyman_rounded,
-      ),
-      AppNotification(
-        id: 'notif-3',
-        title: 'Servicio completado',
-        body: 'Tu servicio de Cerrajería fue marcado como completado.',
-        timestamp: DateTime.now().subtract(const Duration(days: 2)),
-        isRead: true,
-        icon: Icons.check_circle_outline,
-      ),
-    ]);
-    }
+    _chatMessages = [];
   }
 
   Future<void> fetchMessages({

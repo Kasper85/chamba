@@ -119,6 +119,22 @@ export class JobsController {
     return this.jobsService.counterBid(user.id, id, bidId, dto);
   }
 
+  @Post(':id/bids/:bidId/accept-counter')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'El técnico acepta la contraoferta del cliente',
+  })
+  @ApiResponse({ status: 201, description: 'La contraoferta pasa a ser el precio de la oferta' })
+  async acceptCounterBid(
+    @CurrentUser() user: { id: string },
+    @Param('id') id: string,
+    @Param('bidId') bidId: string,
+    @Body() dto: CounterBidDto,
+  ) {
+    return this.jobsService.acceptCounterBid(user.id, id, bidId, dto.counterAmount);
+  }
+
   @Post(':id/bids/:bidId/accept')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()

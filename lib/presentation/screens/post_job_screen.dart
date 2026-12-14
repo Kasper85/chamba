@@ -42,9 +42,9 @@ class _PostJobScreenState extends State<PostJobScreen> {
   late JobCategory _selectedCategory;
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
-  final _addressController = TextEditingController(text: 'Calle Los Pinos 342, Dpto 201');
-  final _districtController = TextEditingController(text: 'Santa Victoria, Chiclayo');
-  final _referenceController = TextEditingController(text: 'Frente al parque principal, reja blanca');
+  final _addressController = TextEditingController();
+  final _districtController = TextEditingController();
+  final _referenceController = TextEditingController();
 
   double _selectedLat = -6.7760;
   double _selectedLng = -79.8436;
@@ -72,6 +72,8 @@ class _PostJobScreenState extends State<PostJobScreen> {
     _isSos = widget.isSosInitial;
     _selectedCategory = widget.initialCategory ?? JobCategory.defaultCategories.first;
     _selectedUrgency = _isSos ? 'Emergencia SOS (<30 min)' : 'Urgente (Hoy)';
+    _addressController.text = widget.appState.clientAddress;
+    _districtController.text = widget.appState.clientDistrict;
     if (_isSos) {
       _proposedBudget = 70.0; // Dynamic surge base
       _aiRecommendedPrice = 70.0;
@@ -370,7 +372,7 @@ class _PostJobScreenState extends State<PostJobScreen> {
                             ),
                           ),
                           Text(
-                            'Simula la captura de una foto/video para autocompletar',
+                            'Toma una foto de la avería para completar los datos',
                             style: AppTypography.labelSm.copyWith(color: AppColors.muted),
                           ),
                         ],
@@ -416,231 +418,11 @@ class _PostJobScreenState extends State<PostJobScreen> {
                   ],
                 ),
                 const SizedBox(height: 18),
-                Text(
-                  'O selecciona una avería de prueba:',
-                  style: AppTypography.labelLg.copyWith(color: AppColors.neutral),
-                ),
-                const SizedBox(height: 12),
-                _buildAiScenarioOption(
-                  ctx: ctx,
-                  icon: Icons.water_drop_rounded,
-                  accentColor: const Color(0xFF0284C7),
-                  title: 'Tubería goteando bajo lavadero',
-                  categoryName: 'Gasfitería',
-                  priceEstimate: 'S/. 50 - S/. 65',
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    _runAiScanningSimulation(
-                      scenarioName: 'Tubería goteando bajo lavadero',
-                      icon: Icons.water_drop_rounded,
-                      accentColor: const Color(0xFF0284C7),
-                      categoryId: 'gasfiteria',
-                      categoryName: 'Gasfitería',
-                      title: 'Reparación de fuga en trampa de lavadero y codo PVC',
-                      description: 'Goteo constante en la conexión de desagüe bajo el lavadero de cocina. La rosca está vencida y filtra agua cada vez que se abre la llave.',
-                      materials: ['Cinta teflón 3/4"', 'Trampa P de PVC 1 1/2"', 'Pegamento PVC Oatey', 'Empaque de jebe cónico'],
-                      suggestedPrice: 55.0,
-                      priceRange: 'S/. 50 - S/. 65',
-                    );
-                  },
-                ),
-                _buildAiScenarioOption(
-                  ctx: ctx,
-                  icon: Icons.bolt_rounded,
-                  accentColor: const Color(0xFFF59E0B),
-                  title: 'Enchufe chispeando en pared',
-                  categoryName: 'Electricidad',
-                  priceEstimate: 'S/. 40 - S/. 55',
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    _runAiScanningSimulation(
-                      scenarioName: 'Enchufe chispeando en pared',
-                      icon: Icons.bolt_rounded,
-                      accentColor: const Color(0xFFF59E0B),
-                      categoryId: 'electricidad',
-                      categoryName: 'Electricidad',
-                      title: 'Cambio de tomacorriente sobrecalentado con chispas',
-                      description: 'Tomacorriente doble en sala emite chispas y olor a quemado al conectar artefactos. Falso contacto visible y bornes recalentados.',
-                      materials: ['Tomacorriente doble con tierra Ticino', 'Cinta aislante 3M Temflex', 'Terminales punta de cobre'],
-                      suggestedPrice: 45.0,
-                      priceRange: 'S/. 40 - S/. 55',
-                    );
-                  },
-                ),
-                _buildAiScenarioOption(
-                  ctx: ctx,
-                  icon: Icons.meeting_room_rounded,
-                  accentColor: const Color(0xFF8B5CF6),
-                  title: 'Puerta de madera trabada',
-                  categoryName: 'Carpintería',
-                  priceEstimate: 'S/. 55 - S/. 70',
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    _runAiScanningSimulation(
-                      scenarioName: 'Puerta de madera trabada',
-                      icon: Icons.meeting_room_rounded,
-                      accentColor: const Color(0xFF8B5CF6),
-                      categoryId: 'carpinteria',
-                      categoryName: 'Carpintería',
-                      title: 'Ajuste y cepillado de puerta de madera hinchada',
-                      description: 'La puerta principal roza fuertemente contra el piso y el marco por humedad ambiental en Chiclayo, trabando la chapa al cerrar.',
-                      materials: ['Tornillos para bisagra 1 1/2"', 'Lija para madera grano 80 y 120', 'Lubricante para chapa WD-40'],
-                      suggestedPrice: 60.0,
-                      priceRange: 'S/. 55 - S/. 70',
-                    );
-                  },
-                ),
               ],
             ),
           ),
         );
       },
-    );
-  }
-
-  Widget _buildAiScenarioOption({
-    required BuildContext ctx,
-    required IconData icon,
-    required Color accentColor,
-    required String title,
-    required String categoryName,
-    required String priceEstimate,
-    required VoidCallback onTap,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: AppColors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: accentColor.withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(icon, color: accentColor, size: 20),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: AppTypography.bodyLgMedium.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.neutral,
-                          fontSize: 13.5,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: AppColors.surfaceContainer,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              categoryName,
-                              style: AppTypography.labelSm.copyWith(
-                                color: AppColors.primary,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 10.5,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Sugerido: $priceEstimate',
-                            style: AppTypography.labelSm.copyWith(
-                              color: AppColors.muted,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.arrow_forward_ios, size: 14, color: AppColors.muted),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _runAiScanningSimulation({
-    required String scenarioName,
-    required IconData icon,
-    required Color accentColor,
-    required String categoryId,
-    required String categoryName,
-    required String title,
-    required String description,
-    required List<String> materials,
-    required double suggestedPrice,
-    required String priceRange,
-  }) async {
-    // Show 1.5s scanning simulation dialog with live laser viewfinder
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogCtx) => AiScanningModalDialog(
-        scenarioName: scenarioName,
-        icon: icon,
-        accentColor: accentColor,
-      ),
-    );
-
-    await Future.delayed(const Duration(milliseconds: 1500));
-
-    if (!mounted) return;
-    Navigator.of(context, rootNavigator: true).pop(); // Close dialog
-
-    final matchingCategory = JobCategory.defaultCategories.firstWhere(
-      (c) => c.id == categoryId,
-      orElse: () => _selectedCategory,
-    );
-
-    setState(() {
-      _selectedCategory = matchingCategory;
-      _titleController.text = _isSos ? '🚨 $title' : title;
-      _descriptionController.text = description;
-      _detectedAiMaterials = List<String>.from(materials);
-      _aiRecommendedPrice = _isSos ? (suggestedPrice * 1.35).roundToDouble() : suggestedPrice;
-      _proposedBudget = _aiRecommendedPrice;
-      _aiScenarioApplied = scenarioName;
-      _aiPriceRange = priceRange;
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(Icons.auto_awesome, color: Colors.amber, size: 18),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                '¡Diagnóstico IA completado! $title (Sugerido: $priceRange).',
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ),
-          ],
-        ),
-        backgroundColor: const Color(0xFF4338CA),
-        behavior: SnackBarBehavior.floating,
-      ),
     );
   }
 
@@ -903,7 +685,7 @@ class _PostJobScreenState extends State<PostJobScreen> {
                                   Text(
                                     _aiScenarioApplied != null
                                         ? 'Falla detectada: $_aiScenarioApplied (Toca para cambiar)'
-                                        : 'Sube o simula una foto para detectar falla, repuestos y precio justo.',
+                                        : 'Sube una foto para detectar la falla y completar los datos.',
                                     style: AppTypography.labelSm.copyWith(
                                       color: Colors.white.withValues(alpha: 0.85),
                                       fontSize: 11.5,

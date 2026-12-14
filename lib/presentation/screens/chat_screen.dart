@@ -150,7 +150,7 @@ class _ChatScreenState extends State<ChatScreen> {
     );
 
     final partnerName = isClient
-        ? (currentJob.workerName ?? 'Jorge Quispe Baldera')
+        ? (currentJob.workerName ?? 'Sin técnico asignado')
         : currentJob.clientName;
 
     return Scaffold(
@@ -206,7 +206,7 @@ class _ChatScreenState extends State<ChatScreen> {
             icon: const Icon(Icons.phone_outlined, color: AppColors.primary),
             onPressed: () {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Llamando al número verificado +51 974 812 345...')),
+                const SnackBar(content: Text('Las llamadas estarán disponibles próximamente.')),
               );
             },
           ),

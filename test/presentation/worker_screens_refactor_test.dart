@@ -10,7 +10,7 @@ import 'package:chamba/core/theme/app_theme.dart';
 void main() {
   group('Worker Refactor UI Tests', () {
     testWidgets('WorkerWalletScreen renders demo badge, balances, charts, and history', (tester) async {
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -42,7 +42,7 @@ void main() {
     });
 
     testWidgets('WorkerPortfolioScreen renders BeforeAfterSlider and cases', (tester) async {
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -60,7 +60,7 @@ void main() {
     });
 
     testWidgets('WorkerMyJobsScreen renders immediate tabs without top wallet card', (tester) async {
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -81,7 +81,7 @@ void main() {
     });
 
     testWidgets('WorkerProfileScreen renders identity, switch mode, and navigable options without duplicate top cards', (tester) async {
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
 
       await tester.pumpWidget(
         MaterialApp(

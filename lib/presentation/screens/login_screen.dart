@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
@@ -20,10 +19,8 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _emailController =
-      TextEditingController(text: kDebugMode ? 'ana@chamba.pe' : '');
-  final _passwordController =
-      TextEditingController(text: kDebugMode ? 'Password123!' : '');
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
   late final AuthApiService _authApi =
       AuthApiService(apiClient: widget.appState.apiClient);
 
@@ -285,91 +282,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ],
                 ),
-                // Quick test accounts for evaluation/seed (restricted to debug mode)
-                if (kDebugMode) ...[
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.card,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.outlineVariant),
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          'Cuentas de prueba (Seed - Solo Debug):',
-                          style: AppTypography.labelMd.copyWith(
-                            color: AppColors.muted,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            ActionChip(
-                              avatar: const CircleAvatar(
-                                backgroundColor: AppColors.primary,
-                                child: Text('AG', style: TextStyle(fontSize: 10, color: Colors.white)),
-                              ),
-                              label: const Text('Ana'),
-                              onPressed: () {
-                                setState(() {
-                                  _emailController.text = 'ana@chamba.pe';
-                                  _passwordController.text = 'Password123!';
-                                  _errorMessage = null;
-                                });
-                              },
-                            ),
-                            ActionChip(
-                              avatar: const CircleAvatar(
-                                backgroundColor: AppColors.secondary,
-                                child: Text('JT', style: TextStyle(fontSize: 10, color: Colors.white)),
-                              ),
-                              label: const Text('José'),
-                              onPressed: () {
-                                setState(() {
-                                  _emailController.text = 'jose@chamba.pe';
-                                  _passwordController.text = 'Password123!';
-                                  _errorMessage = null;
-                                });
-                              },
-                            ),
-                            ActionChip(
-                              avatar: const CircleAvatar(
-                                backgroundColor: AppColors.tertiary,
-                                child: Text('CR', style: TextStyle(fontSize: 10, color: Colors.white)),
-                              ),
-                              label: const Text('Carlos'),
-                              onPressed: () {
-                                setState(() {
-                                  _emailController.text = 'carlos@chamba.pe';
-                                  _passwordController.text = 'Password123!';
-                                  _errorMessage = null;
-                                });
-                              },
-                            ),
-                            ActionChip(
-                              avatar: const CircleAvatar(
-                                backgroundColor: AppColors.primary,
-                                child: Text('MM', style: TextStyle(fontSize: 10, color: Colors.white)),
-                              ),
-                              label: const Text('Marcos (Lima)'),
-                              onPressed: () {
-                                setState(() {
-                                  _emailController.text = 'marcos@chamba.pe';
-                                  _passwordController.text = 'Password123!';
-                                  _errorMessage = null;
-                                });
-                              },
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
               ],
             ),
           ),

@@ -158,7 +158,7 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
         list.sort((a, b) => a.etaMinutes.compareTo(b.etaMinutes));
         break;
       case BidFilter.lowestPrice:
-        list.sort((a, b) => (a.counterAmount ?? a.amount).compareTo(b.counterAmount ?? b.amount));
+        list.sort((a, b) => a.amount.compareTo(b.amount));
         break;
       case BidFilter.all:
         break;
@@ -167,7 +167,7 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
   }
 
   void _showPaymentConfirmationSheet(Bid bid) {
-    final agreedPrice = bid.counterAmount ?? bid.amount;
+    final agreedPrice = bid.amount;
     const serviceFee = 2.0;
     final totalEscrow = agreedPrice + serviceFee;
 
@@ -522,14 +522,14 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'El técnico ofertó S/. ${bid.amount.toStringAsFixed(0)}. Ingresa tu propuesta final:',
+                      'El técnico ofertó S/. ${bid.amount.toStringAsFixed(0)}. Tu propuesta solo vale si el técnico la acepta.',
                       style: AppTypography.bodyMd.copyWith(color: AppColors.muted),
                     ),
                     const SizedBox(height: 20),
                     PriceDialStepper(
                       currentPrice: counterValue,
                       recommendedPrice: widget.job.budget,
-                      minPrice: 15.0,
+                      minPrice: 20.0,
                       maxPrice: 1500.0,
                       label: 'Tu Contraoferta en Soles',
                       onPriceChanged: (val) {
@@ -539,21 +539,31 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
                     const SizedBox(height: 20),
                     ChambaButton(
                       label: 'Enviar Contraoferta S/. ${counterValue.toStringAsFixed(0)}',
-                      onPressed: () {
-                        widget.appState.counterBid(
-                          jobId: _currentJob.id,
-                          bidId: bid.id,
-                          counterAmount: counterValue,
-                        );
-                        Navigator.of(context).pop();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Contraoferta de S/. ${counterValue.toStringAsFixed(0)} enviada a ${bid.workerName}',
+                      onPressed: () async {
+                        final messenger = ScaffoldMessenger.of(this.context);
+                        Navigator.of(ctx).pop();
+                        try {
+                          await widget.appState.counterBid(
+                            jobId: _currentJob.id,
+                            bidId: bid.id,
+                            counterAmount: counterValue,
+                          );
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Contraoferta de S/. ${counterValue.toStringAsFixed(0)} enviada a ${bid.workerName}',
+                              ),
+                              backgroundColor: AppColors.secondary,
                             ),
-                            backgroundColor: AppColors.secondary,
-                          ),
-                        );
+                          );
+                        } catch (e) {
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text('No se pudo enviar la contraoferta: $e'),
+                              backgroundColor: AppColors.error,
+                            ),
+                          );
+                        }
                       },
                     ),
                   ],
@@ -688,22 +698,6 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
                       ],
                     ),
                   ),
-                  if (widget.appState.authState.useMockData)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: const Color(0x1F202D33)),
-                      ),
-                      child: Text(
-                        'Trabajo DEMO · ofertas en vivo',
-                        style: AppTypography.labelSm.copyWith(
-                          color: AppColors.muted,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
                 ],
               ),
               const SizedBox(height: 14),

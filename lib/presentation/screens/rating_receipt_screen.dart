@@ -353,7 +353,14 @@ class _RatingReceiptScreenState extends State<RatingReceiptScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label, style: AppTypography.bodyMd.copyWith(color: AppColors.muted, fontSize: 12.5)),
-          Text(value, style: AppTypography.bodyMd.copyWith(fontWeight: FontWeight.w600, fontSize: 12.5)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: AppTypography.bodyMd.copyWith(fontWeight: FontWeight.w600, fontSize: 12.5),
+            ),
+          ),
         ],
       ),
     );

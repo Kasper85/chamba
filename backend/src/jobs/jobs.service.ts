@@ -530,8 +530,9 @@ export class JobsService {
   }
 
   /**
-   * Registra una contraoferta (§3, §8 L14).
-   * Valida autorización: solo el cliente o el técnico proponente pueden contraofertar.
+   * Registra una contraoferta del cliente (§3, §8 L14).
+   * Es solo una propuesta: no cambia el precio de la oferta hasta que el técnico
+   * la acepte con acceptCounterBid.
    */
   async counterBid(userId: string, jobId: string, bidId: string, dto: CounterBidDto) {
     const bid = await this.prisma.bid.findUnique({
@@ -548,10 +549,10 @@ export class JobsService {
       throw new NotFoundException(`Oferta ${bidId} no encontrada en la solicitud ${jobId}`);
     }
 
-    const isClient = bid.jobRequest.clientId === userId;
-    const isBidWorker = bid.worker?.userId === userId || bid.workerId === userId;
-    if (!isClient && !isBidWorker) {
-      throw new ForbiddenException('Solo el cliente de la chamba o el trabajador proponente pueden contraofertar');
+    if (bid.jobRequest.clientId !== userId) {
+      throw new ForbiddenException(
+        'Solo el cliente de la chamba puede contraofertar. El técnico puede aceptar la contraoferta o enviar una nueva oferta',
+      );
     }
 
     if (
@@ -598,6 +599,52 @@ export class JobsService {
     }
 
     return updatedBid;
+  }
+
+  /**
+   * El técnico acepta la contraoferta del cliente: recién entonces pasa a ser el precio de su oferta.
+   * expectedAmount evita aceptar un monto que el cliente cambió mientras tanto.
+   */
+  async acceptCounterBid(userId: string, jobId: string, bidId: string, expectedAmount: number) {
+    const bid = await this.prisma.bid.findUnique({
+      where: { id: bidId },
+      include: { jobRequest: true, worker: true },
+    });
+
+    if (!bid || bid.jobRequestId !== jobId) {
+      throw new NotFoundException(`Oferta ${bidId} no encontrada en la solicitud ${jobId}`);
+    }
+
+    if (bid.worker?.userId !== userId) {
+      throw new ForbiddenException('Solo el técnico que envió la oferta puede aceptar la contraoferta');
+    }
+
+    if (
+      bid.jobRequest.status !== JobStatus.BUSCANDO &&
+      bid.jobRequest.status !== JobStatus.NEGOCIANDO
+    ) {
+      throw new BadRequestException('Esta chamba ya no está en negociación');
+    }
+
+    const { count } = await this.prisma.bid.updateMany({
+      where: { id: bidId, status: 'CONTRAOFERTA', counterAmount: expectedAmount },
+      data: { amount: expectedAmount, counterAmount: null, status: 'PENDIENTE' },
+    });
+
+    if (count === 0) {
+      throw new ConflictException('La contraoferta cambió o ya no está vigente. Actualiza la pantalla');
+    }
+
+    if (this.eventsGateway?.server) {
+      this.eventsGateway.server.to(`job:${jobId}`).emit('counterOfferAccepted', {
+        jobRequestId: jobId,
+        bidId,
+        amount: expectedAmount,
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    return this.prisma.bid.findUnique({ where: { id: bidId } });
   }
 
   /**
@@ -666,7 +713,8 @@ export class JobsService {
           );
         }
 
-        const price = Number(bid.counterAmount ?? bid.amount);
+        // Solo se cobra el precio aprobado por el técnico; una contraoferta pendiente no cuenta.
+        const price = Number(bid.amount);
         const serviceFee = 2.0;
         const totalRequired = Number((price + serviceFee).toFixed(2));
 
@@ -749,7 +797,7 @@ export class JobsService {
         // Actualizar oferta aceptada y rechazar el resto
         await tx.bid.update({
           where: { id: bidId },
-          data: { status: 'ACEPTADA' },
+          data: { status: 'ACEPTADA', counterAmount: null },
         });
 
         await tx.bid.updateMany({

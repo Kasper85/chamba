@@ -56,6 +56,7 @@ class Bid {
   });
 
   Bid copyWith({
+    bool clearCounter = false,
     double? amount,
     double? counterAmount,
     BidStatus? status,
@@ -79,7 +80,7 @@ class Bid {
       workerCompletedJobs: workerCompletedJobs,
       isWorkerVerified: isWorkerVerified,
       amount: amount ?? this.amount,
-      counterAmount: counterAmount ?? this.counterAmount,
+      counterAmount: clearCounter ? null : (counterAmount ?? this.counterAmount),
       status: status ?? this.status,
       etaMinutes: etaMinutes ?? this.etaMinutes,
       message: message ?? this.message,

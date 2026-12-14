@@ -6,7 +6,6 @@ import 'package:chamba/presentation/state/app_state.dart';
 import 'package:chamba/presentation/screens/post_job_screen.dart';
 import 'package:chamba/presentation/screens/received_bids_screen.dart';
 import 'package:chamba/presentation/screens/chat_screen.dart';
-import 'package:chamba/presentation/widgets/worker_earnings_dashboard.dart';
 
 void main() {
   group('Fase 2 Innovation Tests', () {
@@ -63,10 +62,10 @@ void main() {
       },
     );
 
-    testWidgets('PostJobScreen opens AI diagnosis sheet with 3 scenarios', (
+    testWidgets('PostJobScreen opens AI diagnosis sheet without test scenarios', (
       tester,
     ) async {
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -82,19 +81,19 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      // Verify sheet title and the 3 simulated scenarios are presented
+      // Verify sheet title and real capture options, without test scenarios
       expect(find.text('Diagnóstico Visual con IA'), findsOneWidget);
-
-      // Verify the 3 simulated scenarios are presented
-      expect(find.text('Tubería goteando bajo lavadero'), findsOneWidget);
-      expect(find.text('Enchufe chispeando en pared'), findsOneWidget);
-      expect(find.text('Puerta de madera trabada'), findsOneWidget);
+      expect(find.text('Tomar Foto'), findsOneWidget);
+      expect(find.text('Galería'), findsOneWidget);
+      expect(find.text('Tubería goteando bajo lavadero'), findsNothing);
+      expect(find.text('Enchufe chispeando en pared'), findsNothing);
+      expect(find.text('Puerta de madera trabada'), findsNothing);
     });
 
     testWidgets('ReceivedBidsScreen shows filters and voice note player', (
       tester,
     ) async {
-      final appState = AppState();
+      final appState = AppState(useMockData: true);
       final job = appState.jobs.firstWhere((j) => j.id == 'job-101');
 
       await tester.pumpWidget(
@@ -116,12 +115,10 @@ void main() {
     });
 
     testWidgets(
-      'ChatScreen renders interactive counteroffer with accept and counter actions',
+      'ChatScreen renders without invented mock counteroffer messages',
       (tester) async {
-        final appState = AppState();
-        appState.switchRole(
-          UserRole.worker,
-        ); // worker perspective receives client offer
+        final appState = AppState(useMockData: true);
+        appState.switchRole(UserRole.worker);
         final job = appState.jobs.firstWhere((j) => j.id == 'job-101');
 
         await tester.pumpWidget(
@@ -132,68 +129,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Verify bottom bar shows Próximamente (L11)
         expect(find.textContaining('Próximamente'), findsOneWidget);
-
-        // Verify in-chat counter-offer card
-        expect(find.text('PROPUESTA DE PRECIO'), findsWidgets);
-        expect(find.text('Aceptar S/. 70'), findsOneWidget);
-        expect(find.text('Contraofertar'), findsWidgets);
-
-        // Tap Aceptar S/. 70 directly
-        await tester.tap(find.text('Aceptar S/. 70'));
-        await tester.pumpAndSettle();
-
-        // Job budget should now be updated to S/. 70 in AppState
-        final updatedJob = appState.jobs.firstWhere((j) => j.id == 'job-101');
-        expect(updatedJob.budget, equals(70.0));
-        expect(
-          find.text('¡Trato Aceptado! Presupuesto fijado'),
-          findsOneWidget,
-        );
+        expect(find.text('PROPUESTA DE PRECIO'), findsNothing);
       },
     );
 
-    testWidgets(
-      'WorkerEarningsDashboard renders wallet balances, weekly bar chart and gamification level',
-      (tester) async {
-        final appState = AppState();
-
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.lightTheme,
-            home: Scaffold(
-              body: SingleChildScrollView(
-                child: WorkerEarningsDashboard(appState: appState),
-              ),
-            ),
-          ),
-        );
-        await tester.pump();
-
-        // Verify header and balances
-        expect(find.text('Mi Billetera y Rendimiento Semanal'), findsOneWidget);
-        expect(find.text('S/. 480.00'), findsOneWidget);
-        expect(find.text('S/. 220.00'), findsOneWidget);
-        expect(find.text('Retirar'), findsOneWidget);
-
-        // Verify weekly pure Flutter chart days
-        expect(find.text('Lun'), findsOneWidget);
-        expect(find.text('Mar'), findsOneWidget);
-        expect(find.text('Mié'), findsOneWidget);
-        expect(find.text('Jue'), findsOneWidget);
-        expect(find.text('Vie'), findsOneWidget);
-        expect(find.text('Sáb'), findsOneWidget);
-        expect(find.text('Dom'), findsOneWidget);
-
-        // Verify Gamification Level
-        expect(find.text('Nivel Plata'), findsOneWidget);
-        expect(find.text('Próximo: Maestro Chamba Oro'), findsOneWidget);
-        expect(
-          find.text('0% comisión en tus próximas 3 chambas SOS desbloqueado.'),
-          findsOneWidget,
-        );
-      },
-    );
   });
 }

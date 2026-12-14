@@ -67,7 +67,8 @@ class ApiClient {
     Duration? defaultTimeout,
   })  : baseUrl = _normalizeBaseUrl(baseUrl ?? _resolveDefaultBaseUrl()),
         _httpClient = httpClient ?? http.Client(),
-        defaultTimeout = defaultTimeout ?? const Duration(seconds: 10);
+        // El plan gratuito de Render tarda ~60 s en despertar.
+        defaultTimeout = defaultTimeout ?? const Duration(seconds: 60);
 
   static String _normalizeBaseUrl(String url) {
     var trimmed = url.trim();

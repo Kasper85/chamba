@@ -1297,6 +1297,54 @@ describe('JobsService (Unit Tests)', () => {
       });
     });
 
+    describe('Contraoferta con consentimiento del técnico', () => {
+      const bid = {
+        id: 'bid-1',
+        jobRequestId: 'job-1',
+        status: 'PENDIENTE',
+        workerId: 'wp-1',
+        worker: { userId: 'worker-user-1' },
+        jobRequest: { clientId: 'client-1', status: JobStatus.NEGOCIANDO },
+      };
+
+      it('el técnico no puede usar counterBid para fijar el precio', async () => {
+        mockPrismaService.bid.findUnique.mockResolvedValue(bid);
+
+        await expect(
+          service.counterBid('worker-user-1', 'job-1', 'bid-1', { counterAmount: 90 }),
+        ).rejects.toThrow(ForbiddenException);
+      });
+
+      it('el cliente no puede aceptar su propia contraoferta por el técnico', async () => {
+        mockPrismaService.bid.findUnique.mockResolvedValue({ ...bid, status: 'CONTRAOFERTA' });
+
+        await expect(
+          service.acceptCounterBid('client-1', 'job-1', 'bid-1', 45),
+        ).rejects.toThrow(ForbiddenException);
+      });
+
+      it('al aceptar el técnico, el monto propuesto pasa a ser el de la oferta', async () => {
+        mockPrismaService.bid.findUnique.mockResolvedValue({ ...bid, status: 'CONTRAOFERTA' });
+        mockPrismaService.bid.updateMany.mockResolvedValue({ count: 1 });
+
+        await service.acceptCounterBid('worker-user-1', 'job-1', 'bid-1', 45);
+
+        expect(mockPrismaService.bid.updateMany).toHaveBeenCalledWith({
+          where: { id: 'bid-1', status: 'CONTRAOFERTA', counterAmount: 45 },
+          data: { amount: 45, counterAmount: null, status: 'PENDIENTE' },
+        });
+      });
+
+      it('rechaza con conflicto si la contraoferta cambió mientras tanto', async () => {
+        mockPrismaService.bid.findUnique.mockResolvedValue({ ...bid, status: 'CONTRAOFERTA' });
+        mockPrismaService.bid.updateMany.mockResolvedValue({ count: 0 });
+
+        await expect(
+          service.acceptCounterBid('worker-user-1', 'job-1', 'bid-1', 45),
+        ).rejects.toThrow(ConflictException);
+      });
+    });
+
     describe('getJobReceipt - Control de acceso y privacidad', () => {
       const completedJobForReceipt = {
         id: 'job-receipt-1',

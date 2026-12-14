@@ -107,6 +107,7 @@ class _WorkerWalletScreenState extends State<WorkerWalletScreen> {
   ];
 
   void _showDemoWithdrawModal() {
+    final realBalance = widget.appState.walletSummary?.availableBalance;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -228,10 +229,10 @@ class _WorkerWalletScreenState extends State<WorkerWalletScreen> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Disponible demostrativo:', style: AppTypography.labelSm.copyWith(color: AppColors.muted)),
+                          Text(realBalance != null ? 'Saldo disponible:' : 'Disponible demostrativo:', style: AppTypography.labelSm.copyWith(color: AppColors.muted)),
                           const SizedBox(height: 2),
                           Text(
-                            'S/. 480.00',
+                            'S/. ${(realBalance ?? 480.0).toStringAsFixed(2)}',
                             style: AppTypography.numericBidLarge.copyWith(
                               color: AppColors.primary,
                               fontSize: 24,
