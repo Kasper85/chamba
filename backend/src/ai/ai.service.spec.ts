@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
+import { ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AiService } from './ai.service.js';
 
-describe('AiService', () => {
+describe('AiService (V9 - IA sin inventos)', () => {
   let service: AiService;
 
   beforeEach(async () => {
@@ -15,7 +16,7 @@ describe('AiService', () => {
           useValue: {
             get: (key: string, defaultValue?: any) => {
               const mockConfig: Record<string, any> = {
-                GEMINI_API_KEY: 'AIzaSy_TEST_MOCK_KEY_VALID_LENGTH_123',
+                GEMINI_API_KEY: '',
                 GEMINI_MODEL: 'gemini-2.5-flash',
               };
               return mockConfig[key] ?? defaultValue;
@@ -32,61 +33,72 @@ describe('AiService', () => {
     expect(service).toBeDefined();
   });
 
-  it('debe diagnosticar correctamente averías de Gasfitería con JSON estructurado', async () => {
-    const result = await service.diagnose(
-      'https://pub-chamba.r2.dev/diagnostics/tuberia_fuga.jpg',
-      'Tubería goteando bajo lavadero de cocina',
-    );
-
-    expect(result).toBeDefined();
-    expect(result.category).toBe('Gasfitería');
-    expect(result.technicalDescription).toContain('Fuga hidráulica');
-    expect(result.estimatedPriceRange.min).toBe(50);
-    expect(result.estimatedPriceRange.max).toBe(65);
-    expect(result.estimatedPriceRange.currency).toBe('PEN');
-    expect(result.estimatedPriceRange.formatted).toBe('S/. 50 - S/. 65');
-    expect(result.materialsNeeded).toContain('Cinta teflón 3/4"');
-    expect(result.materialsNeeded).toContain('Trampa P de PVC 1 1/2"');
+  it('lanza ServiceUnavailableException (503) cuando no hay GEMINI_API_KEY sin inventar precios ni materiales', async () => {
+    await expect(
+      service.diagnose(
+        'https://pub-chamba.r2.dev/diagnostics/tuberia_fuga.jpg',
+        'Tubería goteando bajo lavadero de cocina',
+      ),
+    ).rejects.toThrow(ServiceUnavailableException);
   });
 
-  it('debe diagnosticar correctamente averías de Electricidad con JSON estructurado', async () => {
-    const result = await service.diagnose(
-      'https://pub-chamba.r2.dev/diagnostics/enchufe.jpg',
-      'Tomacorriente chispeando en la pared de la sala',
+  it('lanza ServiceUnavailableException (503) cuando Gemini falla sin devolver datos ficticios', async () => {
+    const moduleWithKey: TestingModule = await Test.createTestingModule({
+      providers: [
+        AiService,
+        {
+          provide: ConfigService,
+          useValue: {
+            get: (key: string, defaultValue?: any) => {
+              if (key === 'GEMINI_API_KEY') return 'AIzaSy_VALID_KEY_ABCDEF1234567890';
+              return defaultValue;
+            },
+          },
+        },
+      ],
+    }).compile();
+
+    const aiWithKey = moduleWithKey.get<AiService>(AiService);
+    vi.spyOn(aiWithKey as any, 'callGemini').mockRejectedValueOnce(
+      new Error('Network timeout'),
     );
 
-    expect(result.category).toBe('Electricidad');
-    expect(result.technicalDescription).toContain('bornes de conexión');
-    expect(result.estimatedPriceRange.formatted).toBe('S/. 40 - S/. 55');
-    expect(result.materialsNeeded).toContain('Tomacorriente doble con tierra Ticino');
-    expect(result.materialsNeeded).toContain('Cinta aislante 3M Temflex');
+    await expect(
+      aiWithKey.diagnose(
+        'https://pub-chamba.r2.dev/diagnostics/humedad.jpg',
+        'Pared con grieta',
+      ),
+    ).rejects.toThrow('La IA no está disponible, completa los datos a mano');
   });
 
-  it('debe diagnosticar averías de Carpintería ante puertas trabadas', async () => {
-    const result = await service.diagnose(
-      'https://pub-chamba.r2.dev/diagnostics/puerta.jpg',
-      'Puerta de madera trabada y raspando el piso',
-    );
+  it('retorna el resultado real de callGemini cuando Gemini responde correctamente', async () => {
+    const moduleWithKey: TestingModule = await Test.createTestingModule({
+      providers: [
+        AiService,
+        {
+          provide: ConfigService,
+          useValue: {
+            get: (key: string, defaultValue?: any) => {
+              if (key === 'GEMINI_API_KEY') return 'AIzaSy_VALID_KEY_ABCDEF1234567890';
+              return defaultValue;
+            },
+          },
+        },
+      ],
+    }).compile();
 
-    expect(result.category).toBe('Carpintería');
-    expect(result.estimatedPriceRange.min).toBe(55);
-    expect(result.materialsNeeded).toContain('Bisagras de acero 3x3"');
-  });
+    const aiWithKey = moduleWithKey.get<AiService>(AiService);
+    const expected = {
+      category: 'Gasfitería',
+      technicalDescription: 'Diagnóstico real Gemini',
+      estimatedPriceRange: { min: 40, max: 60, currency: 'PEN', formatted: 'S/. 40 - S/. 60' },
+      materialsNeeded: ['Cinta teflón'],
+      source: 'gemini-3.5-flash-lite',
+      confidence: 0.96,
+    };
+    vi.spyOn(aiWithKey as any, 'callGemini').mockResolvedValueOnce(expected);
 
-  it('debe manejar errores de la API externa de Gemini sin lanzar excepciones no controladas', async () => {
-    // Espiamos callGemini para forzar un error de red / cuota
-    vi.spyOn(service as any, 'callGemini').mockRejectedValueOnce(
-      new Error('API key not valid / Network timeout'),
-    );
-
-    const result = await service.diagnose(
-      'https://pub-chamba.r2.dev/diagnostics/humedad.jpg',
-      'Pared con grieta y humedad salina',
-    );
-
-    expect(result).toBeDefined();
-    expect(result.category).toBe('Pintura y Acabados');
-    expect(result.materialsNeeded).toContain('Sellador antihumedad Tekno');
-    expect(result.source).toBe('chamba-diagnostic-engine');
+    const result = await aiWithKey.diagnose('https://example.com/img.jpg', 'Fuga');
+    expect(result).toEqual(expected);
   });
 });

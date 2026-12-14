@@ -27,4 +27,14 @@ class AppConfig {
     if (_envApiBaseUrl.isNotEmpty) return _envApiBaseUrl;
     return 'https://chamba-api-qq09.onrender.com';
   }
+
+  /// Canales de soporte configurables por `--dart-define`.
+  static const String supportPhone = String.fromEnvironment(
+    'SUPPORT_PHONE',
+    defaultValue: '',
+  );
+  static const String supportEmail = String.fromEnvironment(
+    'SUPPORT_EMAIL',
+    defaultValue: '',
+  );
 }

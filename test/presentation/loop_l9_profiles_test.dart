@@ -162,7 +162,7 @@ void main() {
       expect(find.text('DNI declarado'), findsOneWidget);
     });
 
-    testWidgets('Botón Soporte y Ayuda abre canales de atención WhatsApp Chiclayo', (WidgetTester tester) async {
+    testWidgets('Botón Soporte y Ayuda abre pantalla real de tickets sin teléfono inventado', (WidgetTester tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: UserProfileScreen(appState: appState),
@@ -176,10 +176,9 @@ void main() {
       await tester.tap(supportOption);
       await tester.pumpAndSettle();
 
-      expect(find.text('Soporte y Ayuda CHAMBA'), findsOneWidget);
-      expect(find.text('WhatsApp Soporte Directo'), findsOneWidget);
-      expect(find.textContaining('+51 974 812 345'), findsOneWidget);
-      expect(find.text('soporte@chamba.pe'), findsOneWidget);
+      expect(find.text('Crear Ticket de Soporte'), findsOneWidget);
+      expect(find.text('Mis Tickets'), findsOneWidget);
+      expect(find.textContaining('974 812 345'), findsNothing);
     });
 
     testWidgets('Switch de disponibilidad en AvailableJobsScreen persiste en AppState', (WidgetTester tester) async {

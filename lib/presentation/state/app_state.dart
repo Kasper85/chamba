@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import '../../main.dart';
+import '../screens/welcome_screen.dart';
 import '../../data/models/ai_diagnostic_result.dart';
 import '../../data/models/app_notification.dart';
 import '../../data/models/chat_message.dart';
@@ -103,6 +105,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     );
     walletState = WalletState(financeApi: effectiveFinanceApi);
     chatState = ChatState(chatApi: _chatApi, useMockData: resolvedMockFlag);
+    _apiClient.onUnauthorized ??= handleUnauthorized;
+    loadUserSettings();
 
     authState.addListener(notifyListeners);
     jobsState.addListener(notifyListeners);
@@ -315,6 +319,76 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> setWorkerAvailability(bool available) =>
       authState.setWorkerAvailability(available);
+
+  bool _pushNotificationsEnabled = true;
+  bool _bidSoundEnabled = true;
+  bool _privacyRadiusEnabled = true;
+  bool _isHandlingUnauthorized = false;
+
+  bool get pushNotificationsEnabled => _pushNotificationsEnabled;
+  bool get bidSoundEnabled => _bidSoundEnabled;
+  bool get privacyRadiusEnabled => _privacyRadiusEnabled;
+
+  Future<void> loadUserSettings() async {
+    final settings = await _localCache.loadUserSettings();
+    if (settings == null) return;
+    _pushNotificationsEnabled = settings['pushNotifications'] as bool? ?? true;
+    _bidSoundEnabled = settings['bidSound'] as bool? ?? true;
+    _privacyRadiusEnabled = settings['privacyRadius'] as bool? ?? true;
+    final savedDistrict = settings['district']?.toString();
+    if (savedDistrict != null && savedDistrict.trim().isNotEmpty) {
+      authState.clientDistrict = savedDistrict;
+    }
+    notifyListeners();
+  }
+
+  Future<void> updateUserSettings({
+    bool? pushNotifications,
+    bool? bidSound,
+    bool? privacyRadius,
+    String? district,
+  }) async {
+    if (pushNotifications != null) {
+      _pushNotificationsEnabled = pushNotifications;
+    }
+    if (bidSound != null) {
+      _bidSoundEnabled = bidSound;
+    }
+    if (privacyRadius != null) {
+      _privacyRadiusEnabled = privacyRadius;
+    }
+    if (district != null && district.trim().isNotEmpty) {
+      authState.clientDistrict = district.trim();
+    }
+    notifyListeners();
+    await _localCache.saveUserSettings({
+      'pushNotifications': _pushNotificationsEnabled,
+      'bidSound': _bidSoundEnabled,
+      'privacyRadius': _privacyRadiusEnabled,
+      'district': authState.clientDistrict,
+    });
+  }
+
+  Future<void> handleUnauthorized() async {
+    if (_isHandlingUnauthorized || !authState.isAuthenticated) return;
+    _isHandlingUnauthorized = true;
+    try {
+      await logout();
+      ChambaApp.navigatorKey.currentState?.pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => WelcomeScreen(appState: this)),
+        (route) => false,
+      );
+      ChambaApp.messengerKey.currentState?.showSnackBar(
+        const SnackBar(
+          content: Text('Tu sesión venció, vuelve a iniciar sesión.'),
+          backgroundColor: Color(0xFFDC2626),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      _isHandlingUnauthorized = false;
+    }
+  }
 
   Future<void> setSession(UserAccount user, String token) =>
       authState.setSession(user, token);

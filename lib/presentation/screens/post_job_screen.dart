@@ -298,9 +298,11 @@ class _PostJobScreenState extends State<PostJobScreen> {
       if (mounted) {
         Navigator.of(context, rootNavigator: true).pop();
         final detail = e.toString().replaceFirst('ApiException: ', '').replaceFirst('Exception: ', '').trim();
-        final msg = detail.isNotEmpty
-            ? '$detail Puedes continuar llenando tu solicitud manualmente.'
-            : 'No se pudo subir la foto. Puedes continuar llenando tu solicitud manualmente.';
+        final msg = detail.contains('La IA no está disponible')
+            ? 'La IA no está disponible, completa los datos a mano.'
+            : (detail.isNotEmpty
+                ? '$detail Puedes continuar llenando tu solicitud manualmente.'
+                : 'No se pudo analizar la foto. Completa los datos a mano.');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(msg),

@@ -46,6 +46,7 @@ class LocalCacheService {
   static const String _preferredPaymentMethodKey = 'chamba_preferred_payment_method';
   static const String _cachedUserKey = 'chamba_offline_cached_user';
   static const String _cachedJobsKey = 'chamba_offline_cached_jobs';
+  static const String _userSettingsKey = 'chamba_user_settings';
 
   final KeyValueStorage _storage;
 
@@ -128,4 +129,21 @@ class LocalCacheService {
   /// Carga el método de pago simulado preferido (L11).
   Future<String?> loadPreferredPaymentMethod() =>
       _storage.read(_preferredPaymentMethodKey);
+
+  /// Guarda las preferencias de configuración del usuario.
+  Future<void> saveUserSettings(Map<String, dynamic> settings) async {
+    await _storage.write(_userSettingsKey, jsonEncode(settings));
+  }
+
+  /// Carga las preferencias de configuración del usuario.
+  Future<Map<String, dynamic>?> loadUserSettings() async {
+    final raw = await _storage.read(_userSettingsKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } catch (_) {
+      return null;
+    }
+  }
 }

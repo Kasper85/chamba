@@ -30,6 +30,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    _pushNotifications = widget.appState.pushNotificationsEnabled;
+    _bidSound = widget.appState.bidSoundEnabled;
+    _locationTracking = widget.appState.privacyRadiusEnabled;
     _selectedDistrict = widget.appState.clientDistrict.trim().isNotEmpty
         ? widget.appState.clientDistrict
         : _districts.first;
@@ -110,7 +113,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       onChanged: (val) {
                         if (val != null) {
                           setState(() => _selectedDistrict = val);
-                          widget.appState.clientDistrict = val;
+                          widget.appState.updateUserSettings(district: val);
                         }
                       },
                     ),
@@ -149,7 +152,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     style: AppTypography.labelSm.copyWith(color: AppColors.muted),
                   ),
                   value: _pushNotifications,
-                  onChanged: (val) => setState(() => _pushNotifications = val),
+                  onChanged: (val) {
+                    setState(() => _pushNotifications = val);
+                    widget.appState.updateUserSettings(pushNotifications: val);
+                  },
                 ),
                 const Divider(height: 1, color: Color(0x14202D33)),
                 SwitchListTile(
@@ -167,7 +173,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     style: AppTypography.labelSm.copyWith(color: AppColors.muted),
                   ),
                   value: _bidSound,
-                  onChanged: (val) => setState(() => _bidSound = val),
+                  onChanged: (val) {
+                    setState(() => _bidSound = val);
+                    widget.appState.updateUserSettings(bidSound: val);
+                  },
                 ),
               ],
             ),
@@ -202,7 +211,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     style: AppTypography.labelSm.copyWith(color: AppColors.muted),
                   ),
                   value: _locationTracking,
-                  onChanged: (val) => setState(() => _locationTracking = val),
+                  onChanged: (val) {
+                    setState(() => _locationTracking = val);
+                    widget.appState.updateUserSettings(privacyRadius: val);
+                  },
                 ),
               ],
             ),

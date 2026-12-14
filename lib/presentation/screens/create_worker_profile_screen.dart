@@ -169,7 +169,7 @@ class _CreateWorkerProfileScreenState extends State<CreateWorkerProfileScreen> {
                           TextFormField(
                             controller: _phoneController,
                             keyboardType: TextInputType.phone,
-                            decoration: const InputDecoration(hintText: '974 812 345'),
+                            decoration: const InputDecoration(hintText: '9XX XXX XXX'),
                           ),
                         ],
                       ),

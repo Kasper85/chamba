@@ -52,7 +52,7 @@ class ApiClient {
   final String baseUrl;
   final http.Client _httpClient;
   final Future<String?> Function()? tokenProvider;
-  final void Function()? onUnauthorized;
+  void Function()? onUnauthorized;
   final Duration defaultTimeout;
 
   /// Interruptor global configurable en tiempo de compilación (fuente única en [AppConfig]).

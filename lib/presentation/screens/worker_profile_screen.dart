@@ -7,6 +7,7 @@ import '../state/app_state.dart';
 import 'create_worker_profile_screen.dart';
 import 'notifications_sheet.dart';
 import 'settings_screen.dart';
+import 'support_screen.dart';
 import 'role_selection_screen.dart';
 import 'welcome_screen.dart';
 import 'worker_wallet_screen.dart';
@@ -157,121 +158,6 @@ class WorkerProfileScreen extends StatelessWidget {
           color: isWarning ? const Color(0xFFD97706) : (isVerified ? AppColors.workerAccent : AppColors.muted),
         ),
       ],
-    );
-  }
-
-  void _showHelpSupportModal(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return Container(
-          padding: const EdgeInsets.all(24),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 44,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: const Color(0x33202D33),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: AppColors.secondary.withValues(alpha: 0.15),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.support_agent_rounded, color: AppColors.secondary, size: 24),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Ayuda y Soporte CHAMBA',
-                            style: AppTypography.headlineSm.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                          Text(
-                            'Asistencia técnica para especialistas en Chiclayo',
-                            style: AppTypography.labelSm.copyWith(color: AppColors.muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                ListTile(
-                  leading: const Icon(Icons.chat_bubble_outline, color: Color(0xFF25D366)),
-                  title: const Text('WhatsApp Soporte Directo', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                  subtitle: const Text('+51 974 812 345 • Chiclayo Centro', style: TextStyle(fontSize: 11.5)),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: const BorderSide(color: Color(0x1F202D33)),
-                  ),
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('📱 Canal de soporte WhatsApp (Lunes a Sábado 8:00 AM - 8:00 PM).'),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 10),
-                ListTile(
-                  leading: const Icon(Icons.email_outlined, color: AppColors.primary),
-                  title: const Text('Correo de Soporte Técnico', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                  subtitle: const Text('soporte@chamba.pe', style: TextStyle(fontSize: 11.5)),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: const BorderSide(color: Color(0x1F202D33)),
-                  ),
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('✉️ Correo de soporte copiado.'),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 20),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('Cerrar', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 
@@ -545,8 +431,14 @@ class WorkerProfileScreen extends StatelessWidget {
               context,
               icon: Icons.help_outline_rounded,
               title: 'Ayuda y Soporte',
-              subtitle: 'Contacto WhatsApp y preguntas frecuentes',
-              onTap: () => _showHelpSupportModal(context),
+              subtitle: 'Tickets de ayuda y atención al usuario',
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => SupportScreen(appState: appState),
+                  ),
+                );
+              },
             ),
             _buildOptionTile(
               context,

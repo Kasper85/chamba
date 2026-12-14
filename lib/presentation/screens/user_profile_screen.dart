@@ -8,6 +8,7 @@ import '../state/app_state.dart';
 import '../widgets/topup_wallet_sheet.dart';
 import 'notifications_sheet.dart';
 import 'settings_screen.dart';
+import 'support_screen.dart';
 import 'welcome_screen.dart';
 
 class UserProfileScreen extends StatelessWidget {
@@ -310,8 +311,14 @@ class UserProfileScreen extends StatelessWidget {
               context,
               icon: Icons.help_outline,
               title: 'Soporte y Ayuda',
-              subtitle: 'Atención directa por WhatsApp en Chiclayo',
-              onTap: () => _showSupportModal(context),
+              subtitle: 'Tickets de ayuda y atención al usuario',
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => SupportScreen(appState: appState),
+                  ),
+                );
+              },
             ),
             _buildOptionTile(
               context,
@@ -690,99 +697,4 @@ class UserProfileScreen extends StatelessWidget {
     );
   }
 
-  void _showSupportModal(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return Material(
-          color: Colors.white,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 44,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: const Color(0x33202D33),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  'Soporte y Ayuda CHAMBA',
-                  style: AppTypography.headlineSm.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.primary,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Atención directa al cliente para servicios del hogar en Chiclayo',
-                  style: AppTypography.labelSm.copyWith(color: AppColors.muted),
-                ),
-                const SizedBox(height: 16),
-                ListTile(
-                  leading: const Icon(Icons.chat_bubble_outline, color: Color(0xFF25D366)),
-                  title: const Text('WhatsApp Soporte Directo', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                  subtitle: const Text('+51 974 812 345 • Chiclayo Centro', style: TextStyle(fontSize: 11.5)),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: const BorderSide(color: Color(0x1F202D33)),
-                  ),
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('📱 Abriendo canal de soporte WhatsApp Chiclayo.'),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 10),
-                ListTile(
-                  leading: const Icon(Icons.email_outlined, color: AppColors.primary),
-                  title: const Text('Correo de Atención al Cliente', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                  subtitle: const Text('soporte@chamba.pe', style: TextStyle(fontSize: 11.5)),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: const BorderSide(color: Color(0x1F202D33)),
-                  ),
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('✉️ Correo de atención copiado al portapapeles.'),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 20),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('Cerrar', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    },
-  );
-}
 }
