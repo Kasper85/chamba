@@ -30,13 +30,12 @@ export class ChatService {
     const isSupport = userRole === 'SUPPORT' || userRole === 'ADMIN';
     const isClient = job.clientId === userId;
     const isAssignedWorker = job.worker?.userId === userId;
-    const isBiddingWorker = job.bids.some((b) => b.worker?.userId === userId);
 
-    if (!isSupport && !isClient && !isAssignedWorker && !isBiddingWorker) {
-      throw new ForbiddenException('No tienes permiso para acceder al chat de esta chamba');
+    if (!isSupport && !isClient && !isAssignedWorker) {
+      throw new ForbiddenException('Solo el cliente y el técnico asignado pueden acceder al chat de esta chamba');
     }
 
-    return { job, isAssignedWorker, isBiddingWorker };
+    return { job, isAssignedWorker };
   }
 
   async getMessages(userId: string, userRole: string, jobId: string) {
@@ -54,7 +53,7 @@ export class ChatService {
     jobId: string,
     dto: CreateChatMessageDto,
   ) {
-    const { isAssignedWorker, isBiddingWorker } = await this.ensureAccess(
+    const { isAssignedWorker } = await this.ensureAccess(
       userId,
       userRole,
       jobId,
@@ -65,9 +64,10 @@ export class ChatService {
       throw new NotFoundException('Usuario no encontrado');
     }
 
-    const isCounter = dto.isCounterOffer === true;
-    if (isCounter && (dto.offerAmount === undefined || dto.offerAmount < 20)) {
-      throw new BadRequestException('La contraoferta mínima es S/ 20.00');
+    if (dto.isCounterOffer === true) {
+      throw new BadRequestException(
+        'Las contraofertas se negocian únicamente en la tarjeta de oferta.',
+      );
     }
 
     const created = await this.prisma.chatMessage.create({
@@ -75,11 +75,11 @@ export class ChatService {
         jobRequestId: jobId,
         senderId: userId,
         senderName: user.fullName,
-        isFromWorker: isAssignedWorker || isBiddingWorker,
+        isFromWorker: isAssignedWorker,
         text: dto.text.trim(),
-        isCounterOffer: isCounter,
-        offerAmount: isCounter ? dto.offerAmount : null,
-        counterOfferStatus: isCounter ? 'PENDIENTE' : null,
+        isCounterOffer: false,
+        offerAmount: null,
+        counterOfferStatus: null,
       },
     });
 

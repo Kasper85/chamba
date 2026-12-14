@@ -68,8 +68,8 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.textContaining('Próximamente'), findsOneWidget);
-    expect(find.text('Escribe un mensaje...'), findsNothing);
+    expect(find.textContaining('Próximamente'), findsNothing);
+    expect(find.text('Escribe un mensaje...'), findsOneWidget);
 
     appState.dispose();
   });

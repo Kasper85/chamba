@@ -84,7 +84,7 @@ class ReceivedBidCard extends StatelessWidget {
                             ),
                           ),
                           if (bid.isWorkerVerified)
-                            const ChambaBadge.verified(label: 'DNI Verificado'),
+                            const ChambaBadge.verified(label: 'Especialista Registrado'),
                         ],
                       ),
                       const SizedBox(height: 2),

@@ -3,6 +3,7 @@ class WorkerProfileData {
   final String? bio;
   final String? district;
   final String? specialty;
+  final String? dni;
   final bool isAvailable;
   final double rating;
   final int completedJobs;
@@ -12,6 +13,7 @@ class WorkerProfileData {
     this.bio,
     this.district,
     this.specialty,
+    this.dni,
     this.isAvailable = true,
     this.rating = 5.0,
     this.completedJobs = 0,
@@ -23,6 +25,7 @@ class WorkerProfileData {
       bio: json['bio'] as String?,
       district: json['district'] as String?,
       specialty: json['specialty'] as String?,
+      dni: json['dni'] as String?,
       isAvailable: json['isAvailable'] as bool? ?? true,
       rating: (json['rating'] as num?)?.toDouble() ?? 5.0,
       completedJobs: (json['completedJobs'] as num?)?.toInt() ?? 0,
@@ -35,6 +38,7 @@ class WorkerProfileData {
       'bio': bio,
       'district': district,
       'specialty': specialty,
+      'dni': dni,
       'isAvailable': isAvailable,
       'rating': rating,
       'completedJobs': completedJobs,

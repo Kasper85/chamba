@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/utils/phone_launcher.dart';
 import '../../core/widgets/chamba_button.dart';
 import '../../core/widgets/chamba_badge.dart';
 import '../../data/models/job_request.dart';
@@ -35,6 +38,7 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
   bool _isLoading = false;
   String _pinInput = '';
   String? _pinError;
+  Timer? _locationTimer;
 
   @override
   void initState() {
@@ -42,6 +46,7 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
     _job = widget.job;
     widget.appState.joinJobRoom(_job.id);
     widget.appState.addListener(_onStateChange);
+    _syncLocationTracking();
   }
 
   void _onStateChange() {
@@ -51,11 +56,64 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
         orElse: () => _job,
       );
       setState(() => _job = updated);
+      _syncLocationTracking();
+    }
+  }
+
+  void _syncLocationTracking() {
+    if (_job.status == JobStatus.onTheWay) {
+      if (_locationTimer == null || !_locationTimer!.isActive) {
+        _sendWorkerLocation();
+        _locationTimer = Timer.periodic(
+          const Duration(seconds: 10),
+          (_) => _sendWorkerLocation(),
+        );
+      }
+    } else {
+      _locationTimer?.cancel();
+      _locationTimer = null;
+    }
+  }
+
+  Future<void> _sendWorkerLocation() async {
+    try {
+      final permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        final requested = await Geolocator.requestPermission();
+        if (requested == LocationPermission.denied ||
+            requested == LocationPermission.deniedForever) {
+          return;
+        }
+      } else if (permission == LocationPermission.deniedForever) {
+        return;
+      }
+
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 5),
+        ),
+      );
+      if (!mounted || _job.status != JobStatus.onTheWay) return;
+
+      widget.appState.emitLiveWorkerLocation(
+        jobId: _job.id,
+        latitude: pos.latitude,
+        longitude: pos.longitude,
+        heading: pos.heading,
+      );
+      await widget.appState.locationApi.updateWorkerLocation(
+        latitude: pos.latitude,
+        longitude: pos.longitude,
+      );
+    } catch (_) {
+      // Ignorar fallo transitorio de GPS; reintenta en el siguiente intervalo.
     }
   }
 
   @override
   void dispose() {
+    _locationTimer?.cancel();
     widget.appState.leaveJobRoom(_job.id);
     widget.appState.removeListener(_onStateChange);
     super.dispose();
@@ -481,26 +539,32 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
           const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Las llamadas estarán disponibles próximamente.'),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.phone, size: 18, color: AppColors.workerPrimary),
-                  label: const Text('Llamar'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.workerPrimary,
-                    side: const BorderSide(color: AppColors.workerPrimary),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              if (_job.workerId != null &&
+                  (_job.clientPhone?.trim().isNotEmpty ?? false)) ...[
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final launched = await launchPhoneDialer(_job.clientPhone);
+                      if (!launched && mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('No se pudo abrir el marcador telefónico.'),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.phone, size: 18, color: AppColors.workerPrimary),
+                    label: const Text('Llamar'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.workerPrimary,
+                      side: const BorderSide(color: AppColors.workerPrimary),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
+                const SizedBox(width: 12),
+              ],
               Expanded(
                 child: ChambaButton(
                   label: 'Chat',

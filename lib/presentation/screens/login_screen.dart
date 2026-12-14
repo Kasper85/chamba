@@ -144,7 +144,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Conecta con técnicos verificados o publica tus servicios en Chiclayo y distritos.',
+                  'Conecta con especialistas registrados o publica tus servicios en Chiclayo y distritos.',
                   style: AppTypography.bodyMd.copyWith(color: AppColors.muted),
                   textAlign: TextAlign.center,
                 ),

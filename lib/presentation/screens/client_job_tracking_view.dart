@@ -8,6 +8,7 @@ import '../../data/models/job_request.dart';
 import '../state/app_state.dart';
 import '../widgets/chamba_interactive_map.dart';
 import '../widgets/evidence_photo_preview.dart';
+import '../../core/utils/phone_launcher.dart';
 import 'chat_screen.dart';
 import 'job_confirmation_screen.dart';
 import 'rating_receipt_screen.dart';
@@ -198,10 +199,10 @@ class _ClientJobTrackingViewState extends State<ClientJobTrackingView> {
   @override
   Widget build(BuildContext context) {
     final clientCoords = LatLng(_job.latitude, _job.longitude);
-    final workerCoords = LatLng(
-      _job.latitude + 0.0035,
-      _job.longitude - 0.0035,
-    );
+    final liveLoc = widget.appState.liveWorkerLocationFor(_job.id);
+    final workerCoords = liveLoc != null
+        ? LatLng(liveLoc['latitude']!, liveLoc['longitude']!)
+        : null;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF9FAFA),
@@ -262,6 +263,24 @@ class _ClientJobTrackingViewState extends State<ClientJobTrackingView> {
               workerPosition: workerCoords,
               clientAddress: _job.address,
             ),
+            if (_job.status == JobStatus.onTheWay && workerCoords == null)
+              Container(
+                color: AppColors.primary.withValues(alpha: 0.08),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.location_searching, size: 16, color: AppColors.primary),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Esperando ubicación del técnico...',
+                      style: AppTypography.labelSm.copyWith(
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
 
             Padding(
               padding: const EdgeInsets.all(16.0),
@@ -499,26 +518,32 @@ class _ClientJobTrackingViewState extends State<ClientJobTrackingView> {
           const SizedBox(height: 14),
           Row(
             children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Las llamadas estarán disponibles próximamente.'),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.phone, size: 18, color: AppColors.primary),
-                  label: const Text('Llamar'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primary,
-                    side: const BorderSide(color: AppColors.primary),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              if (_job.workerId != null &&
+                  (_job.workerPhone?.trim().isNotEmpty ?? false)) ...[
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final launched = await launchPhoneDialer(_job.workerPhone);
+                      if (!launched && mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('No se pudo abrir el marcador telefónico.'),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.phone, size: 18, color: AppColors.primary),
+                    label: const Text('Llamar'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.primary,
+                      side: const BorderSide(color: AppColors.primary),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
+                const SizedBox(width: 12),
+              ],
               Expanded(
                 child: ChambaButton(
                   label: 'Chat',

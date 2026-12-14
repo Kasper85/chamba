@@ -70,7 +70,6 @@ class _CreateWorkerProfileScreenState extends State<CreateWorkerProfileScreen> {
       serviceRadiusKm: _radiusKm.round(),
       experienceYears: _experienceYears,
       skills: _selectedSkills,
-      isVerified: true,
     );
 
     widget.appState.updateWorkerProfile(updated);
@@ -82,6 +81,7 @@ class _CreateWorkerProfileScreenState extends State<CreateWorkerProfileScreen> {
             bio: _bioController.text.trim(),
             specialty: _selectedSkills.isNotEmpty ? _selectedSkills.first : 'Servicios Generales',
             district: _districtController.text.trim(),
+            dni: _dniController.text.trim(),
             isAvailable: true,
           )
           .then((_) => widget.appState.refreshUserProfile())

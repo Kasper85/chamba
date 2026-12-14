@@ -97,6 +97,7 @@ model WorkerProfile {
   bio           String?
   district      String?
   specialty     String?
+  dni           String?
   isAvailable   Boolean  @default(true) @map("is_available")
   rating        Float    @default(5.0)
   completedJobs Int      @default(0) @map("completed_jobs")

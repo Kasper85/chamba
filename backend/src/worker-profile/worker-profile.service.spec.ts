@@ -56,5 +56,30 @@ describe('WorkerProfileService (Loop L9 - Persistencia disponibilidad §8 L9)', 
       expect(result.isAvailable).toBe(false);
     });
   });
+
+  describe('upsertMyProfile', () => {
+    it('debe persistir dni declarado cuando se envía en el perfil', async () => {
+      mockPrismaService.workerProfile.upsert.mockResolvedValue({
+        id: 'wp-1',
+        userId: 'worker-user-1',
+        dni: '12345678',
+      });
+
+      const result = await service.upsertMyProfile('worker-user-1', {
+        bio: 'Gasfitero con experiencia',
+        specialty: 'Gasfitería',
+        district: 'Chiclayo',
+        dni: '12345678',
+      });
+
+      expect(mockPrismaService.workerProfile.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          update: expect.objectContaining({ dni: '12345678' }),
+          create: expect.objectContaining({ dni: '12345678' }),
+        }),
+      );
+      expect(result.dni).toBe('12345678');
+    });
+  });
 });
 

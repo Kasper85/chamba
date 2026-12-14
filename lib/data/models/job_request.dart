@@ -115,6 +115,8 @@ class JobRequest {
   final EscrowStatus escrowStatus;
   final String? beforePhotoTag;
   final String? afterPhotoTag;
+  final String? clientPhone;
+  final String? workerPhone;
 
   const JobRequest({
     required this.id,
@@ -151,6 +153,8 @@ class JobRequest {
     this.escrowStatus = EscrowStatus.pendingDeposit,
     this.beforePhotoTag,
     this.afterPhotoTag,
+    this.clientPhone,
+    this.workerPhone,
   });
 
   JobRequest copyWith({
@@ -181,6 +185,8 @@ class JobRequest {
     EscrowStatus? escrowStatus,
     String? beforePhotoTag,
     String? afterPhotoTag,
+    String? clientPhone,
+    String? workerPhone,
   }) {
     return JobRequest(
       id: id,
@@ -217,6 +223,8 @@ class JobRequest {
       escrowStatus: escrowStatus ?? this.escrowStatus,
       beforePhotoTag: beforePhotoTag ?? this.beforePhotoTag,
       afterPhotoTag: afterPhotoTag ?? this.afterPhotoTag,
+      clientPhone: clientPhone ?? this.clientPhone,
+      workerPhone: workerPhone ?? this.workerPhone,
     );
   }
 
@@ -291,6 +299,12 @@ class JobRequest {
           : EscrowStatus.pendingDeposit,
       beforePhotoTag: json['beforePhotoTag'] as String? ?? json['beforePhotoUrl'] as String?,
       afterPhotoTag: json['afterPhotoTag'] as String? ?? json['afterPhotoUrl'] as String?,
+      clientPhone: json['clientPhone'] as String? ??
+          (json['client'] is Map ? json['client']['phone']?.toString() : null),
+      workerPhone: json['workerPhone'] as String? ??
+          (json['worker'] is Map && json['worker']['user'] is Map
+              ? json['worker']['user']['phone']?.toString()
+              : null),
     );
   }
 }

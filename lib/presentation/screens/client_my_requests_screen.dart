@@ -163,7 +163,7 @@ class _ClientMyRequestsScreenState extends State<ClientMyRequestsScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Publica un servicio del hogar y recibe ofertas directas de técnicos verificados en minutos.',
+              'Publica un servicio del hogar y recibe ofertas directas de especialistas en minutos.',
               textAlign: TextAlign.center,
               style: AppTypography.bodyMd.copyWith(color: AppColors.muted),
             ),

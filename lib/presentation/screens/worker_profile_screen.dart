@@ -61,33 +61,12 @@ class WorkerProfileScreen extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            children: [
-                              Text(
-                                'Verificación de Identidad',
-                                style: AppTypography.headlineSm.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.primary,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFEF3C7),
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(color: const Color(0xFFF59E0B)),
-                                ),
-                                child: const Text(
-                                  'DEMO',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFFB45309),
-                                  ),
-                                ),
-                              ),
-                            ],
+                          Text(
+                            'Identidad y Garantías',
+                            style: AppTypography.headlineSm.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primary,
+                            ),
                           ),
                           Text(
                             'Estado del perfil técnico de Chiclayo',
@@ -110,23 +89,17 @@ class WorkerProfileScreen extends StatelessWidget {
                     children: [
                       _buildVerificationRow(
                         Icons.credit_card,
-                        'DNI Registrado',
-                        profile.dni.isNotEmpty ? profile.dni : '72384910',
-                        isVerified: true,
+                        'DNI declarado',
+                        profile.dni.length == 8
+                            ? '****${profile.dni.substring(4)} (declarado por el técnico)'
+                            : 'No declarado aún',
+                        isVerified: profile.dni.length == 8,
                       ),
                       const Divider(height: 16, color: Color(0x1F202D33)),
                       _buildVerificationRow(
-                        Icons.account_balance,
-                        'Cotejo RENIEC',
-                        'Demostración visual — En proceso de integración oficial',
-                        isVerified: false,
-                        isWarning: true,
-                      ),
-                      const Divider(height: 16, color: Color(0x1F202D33)),
-                      _buildVerificationRow(
-                        Icons.gavel_rounded,
-                        'Antecedentes Policiales PNP',
-                        'Declaración jurada de buena conducta registrada',
+                        Icons.lock_outline,
+                        'Garantías de la plataforma',
+                        'Pago retenido en garantía, PIN presencial en puerta y fotos antes/después.',
                         isVerified: true,
                       ),
                     ],
@@ -536,8 +509,10 @@ class WorkerProfileScreen extends StatelessWidget {
             _buildOptionTile(
               context,
               icon: Icons.verified_user_outlined,
-              title: 'Verificación de Identidad',
-              subtitle: 'Validación de DNI y antecedentes en Chiclayo',
+              title: 'Identidad y DNI Declarado',
+              subtitle: profile.dni.length == 8
+                  ? 'DNI ****${profile.dni.substring(4)} declarado'
+                  : 'Sin DNI declarado',
               onTap: () => _showIdentityVerificationModal(context),
             ),
             _buildOptionTile(

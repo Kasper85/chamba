@@ -93,7 +93,7 @@ void main() {
       expect(find.text('Mi Portafolio'), findsOneWidget);
       expect(find.text('Mi Billetera y Ganancias'), findsOneWidget);
       expect(find.text('Mis Servicios y Especialidades'), findsOneWidget);
-      expect(find.text('Verificación de Identidad'), findsOneWidget);
+      expect(find.text('Identidad y DNI Declarado'), findsOneWidget);
       expect(find.text('Ayuda y Soporte'), findsOneWidget);
     });
   });

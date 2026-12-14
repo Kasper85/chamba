@@ -16,15 +16,34 @@ class MessagesInboxScreen extends StatefulWidget {
 
 class _MessagesInboxScreenState extends State<MessagesInboxScreen> {
   String _searchQuery = '';
+  final Set<String> _fetchedJobIds = {};
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _preloadAssignedChats());
+  }
+
+  void _preloadAssignedChats() {
+    if (!mounted) return;
+    for (final job in widget.appState.jobs) {
+      if (job.workerId != null && !_fetchedJobIds.contains(job.id)) {
+        _fetchedJobIds.add(job.id);
+        widget.appState.fetchChatMessages(job.id);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final jobsWithConversations = widget.appState.jobs.where((job) {
       final messages = widget.appState.messagesForJob(job.id);
+      final hasAssigned = job.workerId != null;
       final matchesSearch = job.title.toLowerCase().contains(_searchQuery.toLowerCase()) ||
           (job.workerName?.toLowerCase().contains(_searchQuery.toLowerCase()) ?? false) ||
+          job.clientName.toLowerCase().contains(_searchQuery.toLowerCase()) ||
           job.categoryName.toLowerCase().contains(_searchQuery.toLowerCase());
-      return messages.isNotEmpty && matchesSearch;
+      return (messages.isNotEmpty || hasAssigned) && matchesSearch;
     }).toList();
 
     return Scaffold(

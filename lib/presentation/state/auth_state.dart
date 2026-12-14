@@ -167,9 +167,9 @@ class AuthState extends ChangeNotifier {
         avatarInitials: user.avatarInitials,
         rating: wp?.rating ?? 5.0,
         completedJobs: completedCount,
-        isVerified: true,
-        isIdVerified: true,
-        hasCleanRecord: true,
+        isVerified: (wp?.dni?.isNotEmpty ?? false),
+        isIdVerified: false,
+        hasCleanRecord: false,
         offersWarranty: true,
         skills: wp?.specialty != null && wp!.specialty!.isNotEmpty
             ? [wp.specialty!, 'Mantenimiento del Hogar', 'Diagnóstico Técnico']
@@ -178,8 +178,8 @@ class AuthState extends ChangeNotifier {
         baseRate: 40.0,
         serviceRadiusKm: 15,
         district: user.district ?? 'Chiclayo',
-        phone: user.phone ?? '+51 974 000 000',
-        dni: '72384910',
+        phone: user.phone ?? '',
+        dni: wp?.dni ?? '',
         experienceYears: 5,
         portfolioCases: _workers.isNotEmpty ? _workers.first.portfolioCases : const [],
         reviews: _workers.isNotEmpty ? _workers.first.reviews : const [],

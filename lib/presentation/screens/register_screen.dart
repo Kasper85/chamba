@@ -271,7 +271,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                       // Teléfono
                       Text(
-                        'Número de Teléfono (Opcional)',
+                        'Número de Teléfono',
                         style: AppTypography.labelSm.copyWith(
                           fontWeight: FontWeight.w700,
                           color: AppColors.neutral,
@@ -282,11 +282,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         controller: _phoneController,
                         keyboardType: TextInputType.phone,
                         decoration: InputDecoration(
-                          hintText: '+51 974 000 000',
+                          hintText: '974000000',
                           prefixIcon: const Icon(Icons.phone_outlined, color: AppColors.muted),
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                           contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
                         ),
+                        validator: (val) {
+                          final digits = (val ?? '').replaceAll(RegExp(r'\D'), '');
+                          if (digits.length < 9) {
+                            return 'Ingresa un número de celular válido (mín. 9 dígitos)';
+                          }
+                          return null;
+                        },
                       ),
                       const SizedBox(height: 16),
 

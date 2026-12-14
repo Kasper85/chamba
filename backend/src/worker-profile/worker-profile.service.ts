@@ -38,6 +38,7 @@ export class WorkerProfileService {
         bio: dto.bio.trim(),
         district: dto.district?.trim(),
         specialty: dto.specialty.trim(),
+        ...(dto.dni !== undefined ? { dni: dto.dni.trim() } : {}),
         ...(dto.isAvailable !== undefined ? { isAvailable: dto.isAvailable } : {}),
       },
       create: {
@@ -45,6 +46,7 @@ export class WorkerProfileService {
         bio: dto.bio.trim(),
         district: dto.district?.trim(),
         specialty: dto.specialty.trim(),
+        dni: dto.dni?.trim(),
         isAvailable: dto.isAvailable ?? true,
       },
       include: {

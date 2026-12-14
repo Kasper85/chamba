@@ -142,7 +142,7 @@ void main() {
       expect(find.text('S/ 200'), findsOneWidget);
     });
 
-    testWidgets('Botón Seguridad y Verificación DNI muestra etiqueta DEMO explícita', (WidgetTester tester) async {
+    testWidgets('Botón Seguridad y DNI Declarado muestra DNI enmascarado sin DEMO ni RENIEC', (WidgetTester tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: UserProfileScreen(appState: appState),
@@ -150,15 +150,16 @@ void main() {
       );
       await tester.pump();
 
-      // Tap en Verificación DNI
-      final dniOption = find.text('Seguridad y Verificación DNI');
+      // Tap en DNI declarado
+      final dniOption = find.text('Seguridad y DNI Declarado');
       await tester.ensureVisible(dniOption);
       await tester.tap(dniOption);
       await tester.pumpAndSettle();
 
-      expect(find.text('DEMO'), findsOneWidget);
-      expect(find.textContaining('integración oficial con RENIEC'), findsOneWidget);
-      expect(find.text('DNI Registrado'), findsOneWidget);
+      expect(find.text('DEMO'), findsNothing);
+      expect(find.textContaining('RENIEC'), findsNothing);
+      expect(find.text('Identidad y Garantías'), findsOneWidget);
+      expect(find.text('DNI declarado'), findsOneWidget);
     });
 
     testWidgets('Botón Soporte y Ayuda abre canales de atención WhatsApp Chiclayo', (WidgetTester tester) async {

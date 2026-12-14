@@ -1,4 +1,4 @@
-import { IsBoolean, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class UpsertWorkerProfileDto {
@@ -16,6 +16,12 @@ export class UpsertWorkerProfileDto {
   @IsString()
   @IsNotEmpty({ message: 'La especialidad inicial es obligatoria' })
   specialty: string;
+
+  @ApiPropertyOptional({ example: '12345678', description: 'DNI declarado de 8 dígitos (opcional)' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{8}$/, { message: 'El DNI debe tener exactamente 8 dígitos numéricos' })
+  dni?: string;
 
   @ApiPropertyOptional({ example: true, description: 'Disponibilidad para recibir solicitudes' })
   @IsOptional()

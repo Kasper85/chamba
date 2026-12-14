@@ -300,8 +300,10 @@ class UserProfileScreen extends StatelessWidget {
             _buildOptionTile(
               context,
               icon: Icons.shield_outlined,
-              title: 'Seguridad y Verificación DNI',
-              subtitle: 'Validación en modo demostración (DEMO)',
+              title: 'Seguridad y DNI Declarado',
+              subtitle: appState.currentWorkerProfile.dni.length == 8
+                  ? 'DNI ****${appState.currentWorkerProfile.dni.substring(4)} declarado'
+                  : 'Sin DNI declarado',
               onTap: () => _showDniVerificationModal(context),
             ),
             _buildOptionTile(
@@ -617,34 +619,17 @@ class UserProfileScreen extends StatelessWidget {
                   Row(
                     children: [
                       Text(
-                        'Verificación de Identidad',
+                        'Identidad y Garantías',
                         style: AppTypography.headlineSm.copyWith(
                           fontWeight: FontWeight.w800,
                           color: AppColors.primary,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFEF3C7),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: const Color(0xFFF59E0B)),
-                        ),
-                        child: const Text(
-                          'DEMO',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFFB45309),
-                          ),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Validación de identidad en modo demostración. La integración oficial con RENIEC se encuentra en proceso según ALCANCE.md §7 y §9.',
+                    'El DNI ingresado es declarado por el usuario y no cuenta con cotejo externo ni validación de antecedentes.',
                     style: AppTypography.labelSm.copyWith(color: AppColors.muted, fontSize: 12),
                   ),
                   const SizedBox(height: 16),
@@ -663,18 +648,26 @@ class UserProfileScreen extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('DNI Registrado', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+                              const Text('DNI declarado', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
                               const SizedBox(height: 2),
                               Text(
-                                appState.currentWorkerProfile.dni.isNotEmpty
-                                    ? appState.currentWorkerProfile.dni
-                                    : '72384910',
+                                appState.currentWorkerProfile.dni.length == 8
+                                    ? '****${appState.currentWorkerProfile.dni.substring(4)}'
+                                    : 'No declarado',
                                 style: const TextStyle(fontSize: 13, color: AppColors.neutral, fontWeight: FontWeight.w600),
                               ),
                             ],
                           ),
                         ),
-                        const Icon(Icons.check_circle, color: AppColors.secondary, size: 22),
+                        Icon(
+                          appState.currentWorkerProfile.dni.length == 8
+                              ? Icons.check_circle_outline
+                              : Icons.info_outline,
+                          color: appState.currentWorkerProfile.dni.length == 8
+                              ? AppColors.secondary
+                              : AppColors.muted,
+                          size: 22,
+                        ),
                       ],
                     ),
                   ),

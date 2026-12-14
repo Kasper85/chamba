@@ -70,7 +70,7 @@ class _WorkerPortfolioScreenState extends State<WorkerPortfolioScreen> {
 
       await widget.appState.profileApi.addPortfolioItem(
         token: token,
-        title: 'Trabajo verificado en Chiclayo',
+        title: 'Trabajo completado en Chiclayo',
         beforeImageUrl: beforeUrl,
         afterImageUrl: afterUrl,
         category: widget.appState.currentWorkerProfile.skills.isNotEmpty

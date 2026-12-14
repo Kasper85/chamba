@@ -96,6 +96,12 @@ class ChatState extends ChangeNotifier {
       _chatApi
           .sendMessage(jobId: jobId, text: text, token: token)
           .then((persisted) {
+        final alreadyBySocket = _chatMessages.any((m) => m.id == persisted.id);
+        if (alreadyBySocket) {
+          _chatMessages.removeWhere((m) => m.id == message.id);
+          notifyListeners();
+          return;
+        }
         final idx = _chatMessages.indexWhere((m) => m.id == message.id);
         if (idx >= 0) {
           _chatMessages[idx] = persisted;

@@ -119,7 +119,10 @@ void main() {
       (tester) async {
         final appState = AppState(useMockData: true);
         appState.switchRole(UserRole.worker);
-        final job = appState.jobs.firstWhere((j) => j.id == 'job-101');
+        final job = appState.jobs.firstWhere(
+          (j) => j.workerId != null,
+          orElse: () => appState.jobs.first,
+        );
 
         await tester.pumpWidget(
           MaterialApp(
@@ -129,8 +132,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.textContaining('Próximamente'), findsOneWidget);
+        expect(find.text('Escribe un mensaje...'), findsOneWidget);
         expect(find.text('PROPUESTA DE PRECIO'), findsNothing);
+        expect(find.text('💲 Contraofertar'), findsNothing);
       },
     );
 

@@ -141,12 +141,14 @@ class AuthApiService {
     required String bio,
     required String specialty,
     String? district,
+    String? dni,
     bool isAvailable = true,
   }) async {
     final payload = {
       'bio': bio.trim(),
       'specialty': specialty.trim(),
       if (district != null) 'district': district.trim(),
+      if (dni != null && dni.trim().isNotEmpty) 'dni': dni.trim(),
       'isAvailable': isAvailable,
     };
 

@@ -50,7 +50,7 @@ class ChambaBadge extends StatelessWidget {
 
   const ChambaBadge.verified({
     super.key,
-    this.label = 'Verificado',
+    this.label = 'Cuenta Activa',
     this.icon = Icons.verified,
     this.onTap,
   }) : type = ChambaBadgeType.verified;
@@ -225,27 +225,27 @@ class TrustShieldBadgesRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 20),
                 _buildTrustItem(
-                  icon: Icons.badge_outlined,
+                  icon: Icons.lock_outline,
                   color: AppColors.shieldReniec,
-                  title: 'DNI Verificado con RENIEC',
+                  title: 'Pago retenido en garantía',
                   description:
-                      'Validación biométrica e identidad oficial cotejada en tiempo real. Sabemos con certeza quién entra a tu domicilio.',
+                      'Tu pago queda resguardado y solo se libera cuando confirmas que el servicio se completó.',
                 ),
                 const SizedBox(height: 14),
                 _buildTrustItem(
-                  icon: Icons.gavel_rounded,
+                  icon: Icons.pin_outlined,
                   color: AppColors.shieldPolice,
-                  title: 'Antecedentes Policiales Limpios',
+                  title: 'PIN presencial en puerta',
                   description:
-                      'Certificado de antecedentes policiales y judiciales vigente ante la PNP sin requisitorias ni denuncias registradas.',
+                      'El especialista debe validar tu código de 4 dígitos al llegar a tu domicilio antes de iniciar.',
                 ),
                 const SizedBox(height: 14),
                 _buildTrustItem(
-                  icon: Icons.verified_user_rounded,
+                  icon: Icons.camera_alt_outlined,
                   color: AppColors.shieldWarranty,
-                  title: 'Garantía Escrita de 7 Días Chamba',
+                  title: 'Fotos antes y después',
                   description:
-                      'Si la reparación presenta fallas durante los primeros 7 días, el especialista retorna sin costo o Chamba reembolsa tus fondos retenidos en Escrow.',
+                      'Evidencia fotográfica obligatoria al iniciar y finalizar el servicio para respaldar cualquier reclamo.',
                 ),
                 const SizedBox(height: 24),
                 ElevatedButton(
@@ -349,17 +349,11 @@ class TrustShieldBadgesRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
-              if (isIdVerified) ...[
-                _buildMiniBadge(Icons.badge_outlined, 'RENIEC', AppColors.shieldReniec),
-                const SizedBox(width: 4),
-              ],
-              if (hasCleanRecord) ...[
-                _buildMiniBadge(Icons.gavel_rounded, 'Sin Antecedentes', AppColors.shieldPolice),
-                const SizedBox(width: 4),
-              ],
-              if (offersWarranty) ...[
-                _buildMiniBadge(Icons.verified_rounded, 'Garantía 7d', AppColors.shieldWarranty),
-              ],
+              _buildMiniBadge(Icons.lock_outline, 'Pago Seguro', AppColors.shieldReniec),
+              const SizedBox(width: 4),
+              _buildMiniBadge(Icons.pin_outlined, 'PIN en Puerta', AppColors.shieldPolice),
+              const SizedBox(width: 4),
+              _buildMiniBadge(Icons.camera_alt_outlined, 'Fotos Antes/Después', AppColors.shieldWarranty),
               const SizedBox(width: 4),
               const Icon(Icons.info_outline, size: 13, color: AppColors.muted),
             ],

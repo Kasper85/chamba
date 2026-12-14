@@ -402,7 +402,7 @@ class _JobConfirmationScreenState extends State<JobConfirmationScreen> {
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
-                            'Especialista verificado en Chiclayo',
+                            'Especialista registrado en Chiclayo',
                             style: AppTypography.labelSm.copyWith(color: AppColors.muted),
                             overflow: TextOverflow.ellipsis,
                           ),

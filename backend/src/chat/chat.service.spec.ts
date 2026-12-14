@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { ChatService } from './chat.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EventsGateway } from '../events/events.gateway.js';
@@ -84,38 +84,38 @@ describe('ChatService (Unit Tests)', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
-  it('acepta una contraoferta y actualiza el presupuesto de la chamba', async () => {
+  it('rechaza contraofertas dentro del chat (solo texto, V5)', async () => {
     mockPrisma.jobRequest.findUnique.mockResolvedValue({
       id: 'job-1',
       clientId: 'client-1',
       worker: { userId: 'worker-1' },
       bids: [],
     });
-    mockPrisma.chatMessage.findUnique.mockResolvedValue({
-      id: 'msg-counter-1',
-      jobRequestId: 'job-1',
-      senderId: 'worker-1',
-      isCounterOffer: true,
-      offerAmount: 75,
-      counterOfferStatus: 'PENDIENTE',
-    });
-    mockPrisma.chatMessage.update.mockResolvedValue({
-      id: 'msg-counter-1',
-      counterOfferStatus: 'ACEPTADA',
+    mockPrisma.user.findUnique.mockResolvedValue({
+      id: 'worker-1',
+      fullName: 'Técnico 1',
     });
 
-    const res = await service.respondToCounterOffer(
-      'client-1',
-      'CLIENT',
-      'job-1',
-      'msg-counter-1',
-      true,
-    );
+    await expect(
+      service.createMessage('worker-1', 'WORKER', 'job-1', {
+        text: 'Propongo S/ 75',
+        isCounterOffer: true,
+        offerAmount: 75,
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect(mockPrisma.chatMessage.create).not.toHaveBeenCalled();
+  });
 
-    expect(res.counterOfferStatus).toBe('ACEPTADA');
-    expect(mockPrisma.jobRequest.update).toHaveBeenCalledWith({
-      where: { id: 'job-1' },
-      data: { budget: 75 },
+  it('bloquea con 403 a un postor no asignado a la chamba', async () => {
+    mockPrisma.jobRequest.findUnique.mockResolvedValue({
+      id: 'job-1',
+      clientId: 'client-1',
+      worker: { userId: 'worker-1' },
+      bids: [{ worker: { userId: 'bidder-2' } }],
     });
+
+    await expect(
+      service.getMessages('bidder-2', 'CLIENT', 'job-1'),
+    ).rejects.toThrow(ForbiddenException);
   });
 });

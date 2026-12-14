@@ -193,7 +193,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'Tú propones el presupuesto en Soles o recibes contraofertas en tiempo real con técnicos verificados de tu distrito.',
+                      'Tú propones el presupuesto en Soles o recibes contraofertas en tiempo real con especialistas registrados de tu distrito.',
                       textAlign: TextAlign.center,
                       style: AppTypography.bodyMd.copyWith(
                         color: AppColors.muted,
@@ -206,7 +206,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     // Trust pills
                     _buildTrustRow(
                       Icons.verified_user_outlined,
-                      '100% Técnicos verificados con DNI y antecedentes',
+                      'Pago retenido en garantía, PIN en puerta y fotos de evidencia',
                     ),
                     const SizedBox(height: 12),
                     _buildTrustRow(

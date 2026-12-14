@@ -427,6 +427,17 @@ class _PostJobScreenState extends State<PostJobScreen> {
   }
 
   void _submit() async {
+    if (!widget.appState.authState.useMockData &&
+        widget.appState.clientPhone.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Agrega tu teléfono en tu Perfil antes de publicar un trabajo.'),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
 
     // Validación de precio mínimo duro: S/ 20.00 (ALCANCE.md §3, §8 L10)

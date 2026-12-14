@@ -227,6 +227,17 @@ class _SendBidScreenState extends State<SendBidScreen> with SingleTickerProvider
   }
 
   void _submitBid() async {
+    if (!widget.appState.authState.useMockData &&
+        widget.appState.clientPhone.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Agrega tu teléfono en tu Perfil antes de enviar una oferta.'),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
     // Validación de monto mínimo duro: S/ 20.00 (ALCANCE.md §3, §8 L10)
     if (_proposedAmount < 20.0) {
       ScaffoldMessenger.of(context).showSnackBar(

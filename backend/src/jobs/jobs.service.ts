@@ -128,11 +128,37 @@ export class JobsService {
       Boolean(workerProfileId && job.workerId === workerProfileId) ||
       job.worker?.user?.id === userId ||
       job.worker?.userId === userId;
+    const isPostDeposit = this.isPostDepositStatus(job.status);
+    const hasAssignedDeposit =
+      job.status === JobStatus.ACEPTADA || isPostDeposit;
     const canSeeExactAddress =
-      isClient || (isAssignedWorker && this.isPostDepositStatus(job.status));
+      isClient || (isAssignedWorker && isPostDeposit);
+    const canSeeClientPhone =
+      isClient || (isAssignedWorker && hasAssignedDeposit);
+    const canSeeWorkerPhone =
+      (isClient && hasAssignedDeposit) || isAssignedWorker;
+
+    const sanitizedClient = job.client
+      ? {
+          ...job.client,
+          ...(canSeeClientPhone ? {} : { phone: undefined }),
+        }
+      : job.client;
+
+    const sanitizedWorker = job.worker?.user
+      ? {
+          ...job.worker,
+          user: {
+            ...job.worker.user,
+            ...(canSeeWorkerPhone ? {} : { phone: undefined }),
+          },
+        }
+      : job.worker;
 
     return {
       ...job,
+      client: sanitizedClient,
+      worker: sanitizedWorker,
       securityPin: isClient ? job.securityPin : null,
       address: canSeeExactAddress ? job.address : null,
       reference: canSeeExactAddress ? job.reference : null,
@@ -141,7 +167,7 @@ export class JobsService {
 
   async findAll(userId: string, query: FindJobsDto) {
     if (query.role === 'client') {
-      return this.prisma.jobRequest.findMany({
+      const jobs = await this.prisma.jobRequest.findMany({
         where: {
           clientId: userId,
           ...(query.status ? { status: query.status } : {}),
@@ -162,6 +188,7 @@ export class JobsService {
                 select: {
                   id: true,
                   fullName: true,
+                  phone: true,
                 },
               },
             },
@@ -185,6 +212,7 @@ export class JobsService {
         },
         orderBy: { createdAt: 'desc' },
       });
+      return jobs.map((j) => this.sanitizeListJob(j, userId, null));
     }
 
     const workerProfile = await this.prisma.workerProfile.findUnique({
@@ -210,6 +238,7 @@ export class JobsService {
               id: true,
               fullName: true,
               district: true,
+              phone: true,
             },
           },
           bids: {
@@ -255,6 +284,7 @@ export class JobsService {
             id: true,
             fullName: true,
             district: true,
+            phone: true,
           },
         },
         bids: {
