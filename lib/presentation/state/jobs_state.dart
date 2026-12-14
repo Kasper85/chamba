@@ -1014,7 +1014,6 @@ class JobsState extends ChangeNotifier {
     required String? token,
     required void Function(ChatMessage) onChatMessage,
     required void Function(AppNotification) onNotification,
-    String? paymentMethod,
   }) async {
     final jobIndex = _jobs.indexWhere((j) => j.id == jobId);
     if (jobIndex == -1) return null;
@@ -1032,7 +1031,6 @@ class JobsState extends ChangeNotifier {
       serverJob = await _jobsApi.acceptBid(
         jobId: jobId,
         bidId: bidId,
-        paymentMethod: paymentMethod,
         token: token,
       );
     }

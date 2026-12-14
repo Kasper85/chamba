@@ -104,7 +104,7 @@ void main() {
       expect(find.text('Precio de la chamba:'), findsOneWidget);
       expect(find.text('Tarifa de servicio CHAMBA:'), findsOneWidget);
       expect(find.text('Total a retener en garantía:'), findsOneWidget);
-      expect(find.text('S/ 100 + S/ 2 tarifa = S/ 102'), findsOneWidget);
+      expect(find.text('Pago con Saldo CHAMBA · S/ 100 + S/ 2 tarifa = S/ 102'), findsOneWidget);
       expect(find.text('Confirmar y Retener S/ 102.00'), findsOneWidget);
     });
 

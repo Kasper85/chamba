@@ -9,7 +9,7 @@ import 'package:chamba/core/theme/app_theme.dart';
 
 void main() {
   group('Worker Refactor UI Tests', () {
-    testWidgets('WorkerWalletScreen renders demo badge, balances, charts, and history', (tester) async {
+    testWidgets('WorkerWalletScreen renders LEDGER badge, real balances without 480/Nivel Plata/DEMO', (tester) async {
       final appState = AppState(useMockData: true);
 
       await tester.pumpWidget(
@@ -20,25 +20,16 @@ void main() {
       );
       await tester.pump();
 
-      // Check title and DEMO indicators
       expect(find.text('Mi Billetera'), findsOneWidget);
-      expect(find.text('DEMO'), findsWidgets);
+      expect(find.text('LEDGER'), findsOneWidget);
+      expect(find.text('DEMO'), findsNothing);
       expect(find.text('Estado de Cuenta'), findsOneWidget);
-      expect(find.text('S/. 480.00'), findsOneWidget);
-      expect(find.text('S/. 220.00'), findsOneWidget);
-
-      // Check Chart
-      expect(find.text('Ingresos Semanales: S/. 700.00'), findsOneWidget);
-      expect(find.text('Lun'), findsOneWidget);
-      expect(find.text('Sáb'), findsOneWidget);
-
-      // Check Gamification
-      expect(find.textContaining('Nivel Plata'), findsOneWidget);
-      expect(find.text('142 / 150 chambas (Faltan 8)'), findsOneWidget);
-
-      // Check History
+      expect(find.text('S/. 0.00'), findsWidgets);
+      expect(find.text('S/. 480.00'), findsNothing);
+      expect(find.text('Retirar'), findsOneWidget);
+      expect(find.textContaining('Nivel Plata'), findsNothing);
       expect(find.text('Historial de Movimientos'), findsOneWidget);
-      expect(find.textContaining('Liberación de Escrow'), findsWidgets);
+      expect(find.text('Aún sin movimientos registrados'), findsOneWidget);
     });
 
     testWidgets('WorkerPortfolioScreen renders BeforeAfterSlider and cases', (tester) async {

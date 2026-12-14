@@ -932,6 +932,160 @@ export class FinanceService {
   }
 
   /**
+   * Permite al usuario autenticado cargar saldo en su propia billetera (V2).
+   * Topes: máximo S/ 500 por carga y S/ 2000 de saldo total.
+   * Se deshabilita cuando DISABLE_SELF_TOPUP=true.
+   */
+  async topupSelfWallet(userId: string, amount: number) {
+    const disabled =
+      (this.configService.get<string>('DISABLE_SELF_TOPUP') || '')
+        .trim()
+        .toLowerCase() === 'true';
+    if (disabled) {
+      throw new ForbiddenException(
+        'La carga de saldo directa está deshabilitada en este entorno.',
+      );
+    }
+
+    if (!Number.isFinite(amount) || amount < 1 || amount > 500) {
+      throw new BadRequestException(
+        'El monto de carga debe estar entre S/ 1.00 y S/ 500.00.',
+      );
+    }
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        const wallet = await this.getOrCreateWallet(userId, tx);
+        await tx.$queryRaw`SELECT id FROM "wallets" WHERE id = ${wallet.id} FOR UPDATE`;
+
+        const balanceResult = await tx.$queryRaw<{ balance: number }[]>`
+          SELECT COALESCE(SUM(amount), 0)::float AS balance
+          FROM "ledger_entries"
+          WHERE wallet_id = ${wallet.id}
+        `;
+        const currentBalance = Number(
+          (balanceResult[0]?.balance ?? 0).toFixed(2),
+        );
+        const projected = Number((currentBalance + amount).toFixed(2));
+
+        if (projected > 2000) {
+          throw new BadRequestException(
+            `El saldo máximo permitido es S/ 2000.00 (tienes S/ ${currentBalance.toFixed(2)}).`,
+          );
+        }
+
+        const entry = await tx.ledgerEntry.create({
+          data: {
+            walletId: wallet.id,
+            amount,
+            type: 'DEPOSIT',
+            description: 'Carga de saldo CHAMBA',
+          },
+        });
+
+        return {
+          success: true,
+          message: 'Saldo cargado correctamente',
+          ledgerEntryId: entry.id,
+          amount,
+          newBalance: projected,
+        };
+      },
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      },
+    );
+  }
+
+  /**
+   * Registra una solicitud real de retiro en el Libro Mayor (V3).
+   * - Asiento WITHDRAW negativo.
+   * - Nunca permite retirar más que el saldo disponible.
+   * - Idempotente ante doble toque cuando se envía idempotencyKey.
+   */
+  async withdrawFunds(
+    userId: string,
+    amount: number,
+    destination: string,
+    idempotencyKey?: string,
+  ) {
+    if (!Number.isFinite(amount) || amount < 1) {
+      throw new BadRequestException('El monto mínimo de retiro es S/ 1.00.');
+    }
+    const cleanDestination = destination.trim();
+    if (!cleanDestination) {
+      throw new BadRequestException('El número Yape/Plin de destino es obligatorio.');
+    }
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        const wallet = await this.getOrCreateWallet(userId, tx);
+        await tx.$queryRaw`SELECT id FROM "wallets" WHERE id = ${wallet.id} FOR UPDATE`;
+
+        const balanceResult = await tx.$queryRaw<{ balance: number }[]>`
+          SELECT COALESCE(SUM(amount), 0)::float AS balance
+          FROM "ledger_entries"
+          WHERE wallet_id = ${wallet.id}
+        `;
+        const currentBalance = Number(
+          (balanceResult[0]?.balance ?? 0).toFixed(2),
+        );
+
+        const cleanKey = idempotencyKey?.trim();
+        if (cleanKey) {
+          const existing = await tx.ledgerEntry.findFirst({
+            where: {
+              walletId: wallet.id,
+              type: 'WITHDRAW',
+              description: { contains: `[req:${cleanKey}]` },
+            },
+          });
+          if (existing) {
+            return {
+              success: true,
+              idempotent: true,
+              message: 'Solicitud de retiro registrada',
+              ledgerEntryId: existing.id,
+              amount,
+              destination: cleanDestination,
+              newBalance: currentBalance,
+            };
+          }
+        }
+
+        if (amount > currentBalance) {
+          throw new BadRequestException(
+            `Saldo insuficiente para retirar S/ ${amount.toFixed(2)} (disponible: S/ ${currentBalance.toFixed(2)}).`,
+          );
+        }
+
+        const keySuffix = cleanKey ? ` [req:${cleanKey}]` : '';
+        const entry = await tx.ledgerEntry.create({
+          data: {
+            walletId: wallet.id,
+            amount: -amount,
+            type: 'WITHDRAW',
+            description: `Solicitud de retiro a Yape/Plin ${cleanDestination}${keySuffix}`,
+          },
+        });
+
+        const newBalance = Number((currentBalance - amount).toFixed(2));
+        return {
+          success: true,
+          message: 'Solicitud de retiro registrada',
+          ledgerEntryId: entry.id,
+          amount,
+          destination: cleanDestination,
+          newBalance,
+        };
+      },
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      },
+    );
+  }
+
+  /**
    * Consulta el balance contable y movimientos recientes de un usuario.
    * El saldo se calcula dinámicamente sumando las entradas inmutables del Ledger.
    */

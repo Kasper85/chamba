@@ -139,18 +139,17 @@ export class JobsController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Aceptar una oferta de un técnico y retener fondos en garantía (L1)',
+    summary: 'Aceptar una oferta de un técnico y retener fondos en garantía desde Saldo CHAMBA',
     description:
-      'Calcula precio + S/ 2 en servidor, recarga lo faltante si se indica paymentMethod y retiene el Escrow en una sola transacción.',
+      'Calcula precio + S/ 2 en servidor y retiene el Escrow desde el Saldo CHAMBA en una sola transacción.',
   })
   @ApiResponse({ status: 200, description: 'Oferta aceptada, fondos retenidos y chamba en estado ACEPTADA' })
   async acceptBid(
     @CurrentUser() user: { id: string },
     @Param('id') id: string,
     @Param('bidId') bidId: string,
-    @Body() dto?: AcceptBidDto,
   ) {
-    return this.jobsService.acceptBid(user.id, id, bidId, dto?.paymentMethod);
+    return this.jobsService.acceptBid(user.id, id, bidId);
   }
 
   @Post(':id/verify-pin')

@@ -7,6 +7,7 @@ import '../../core/widgets/chamba_badge.dart';
 import '../../data/models/job_request.dart';
 import '../state/app_state.dart';
 import '../widgets/chamba_interactive_map.dart';
+import '../widgets/evidence_photo_preview.dart';
 import 'chat_screen.dart';
 import 'job_confirmation_screen.dart';
 import 'rating_receipt_screen.dart';
@@ -834,26 +835,10 @@ class _ClientJobTrackingViewState extends State<ClientJobTrackingView> {
               borderRadius: BorderRadius.circular(8),
             ),
             child: isUploaded
-                ? Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.image, size: 28, color: AppColors.tertiary),
-                      const SizedBox(height: 4),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: Text(
-                          tag ?? 'Foto registrada',
-                          style: AppTypography.labelSm.copyWith(
-                            fontSize: 10,
-                            color: AppColors.neutral,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
+                ? EvidencePhotoPreview(
+                    url: tag,
+                    height: 90,
+                    fallbackLabel: 'Foto registrada',
                   )
                 : Center(
                     child: Padding(

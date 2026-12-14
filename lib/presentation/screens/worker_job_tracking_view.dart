@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
@@ -162,20 +163,6 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
         ? 'Registra la falla antes de intervenir para proteger la garantía.'
         : 'Sube la foto del acabado final para que el cliente verifique y libere los fondos.';
 
-    final options = isBefore
-        ? [
-            'Fuga activa con tubería partida en pared',
-            'Cables sulfatados y chispeando en tablero',
-            'Inodoro desbordado con empaque roto',
-            'Cerradura trabada sin pestillo',
-          ]
-        : [
-            'Termofusión certificada con prueba de presión',
-            'Llaves Schneider nuevas con rotulado peineta',
-            'Sanitario sellado y funcionando al 100%',
-            'Chapa Phillips nueva instalada y lubricada',
-          ];
-
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -245,66 +232,119 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
                   'Captura de evidencia fotográfica obligatoria:',
                   style: AppTypography.labelLg.copyWith(color: AppColors.neutral),
                 ),
+                const SizedBox(height: 12),
+                ChambaButton(
+                  label: 'Tomar Foto (Cámara)',
+                  leadingIcon: Icons.camera_alt_rounded,
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    _pickAndUploadEvidencePhoto(
+                      isBefore: isBefore,
+                      source: ImageSource.camera,
+                    );
+                  },
+                ),
                 const SizedBox(height: 10),
-                ...options.map((opt) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () {
-                        Navigator.of(ctx).pop();
-                        if (isBefore) {
-                          final pinToSend = _pinInput.trim().isNotEmpty
-                              ? _pinInput.trim()
-                              : (_job.securityPin.trim().isNotEmpty
-                                  ? _job.securityPin.trim()
-                                  : null);
-                          _advancePhase(
-                            JobStatus.inProgress,
-                            pin: pinToSend,
-                            photoBefore: opt,
-                          );
-                        } else {
-                          _advancePhase(
-                            JobStatus.forConfirmation,
-                            photoAfter: opt,
-                          );
-                        }
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0x1F173B4D)),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.photo_camera_back_outlined, size: 20, color: AppColors.primary),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                opt,
-                                style: AppTypography.bodyLgMedium.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.neutral,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                            const Icon(Icons.arrow_forward_ios, size: 14, color: AppColors.muted),
-                          ],
-                        ),
-                      ),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    _pickAndUploadEvidencePhoto(
+                      isBefore: isBefore,
+                      source: ImageSource.gallery,
+                    );
+                  },
+                  icon: const Icon(Icons.photo_library_outlined),
+                  label: const Text('Elegir de Galería'),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                  );
-                }),
+                  ),
+                ),
               ],
             ),
           ),
         );
       },
     );
+  }
+
+  Future<void> _pickAndUploadEvidencePhoto({
+    required bool isBefore,
+    required ImageSource source,
+  }) async {
+    final picker = ImagePicker();
+    XFile? picked;
+    try {
+      picked = await picker.pickImage(source: source, imageQuality: 80);
+      if (picked == null) {
+        try {
+          final lost = await picker.retrieveLostData();
+          if (!lost.isEmpty && lost.file != null) {
+            picked = lost.file;
+          }
+        } catch (_) {}
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('No se pudo abrir la cámara o galería: $e'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+      return;
+    }
+
+    if (picked == null || !mounted) return;
+
+    setState(() => _isLoading = true);
+    try {
+      String photoValue;
+      final token = widget.appState.authToken;
+      if (!widget.appState.authState.useMockData && token != null) {
+        final bytes = await picked.readAsBytes();
+        final prefix = isBefore ? 'before' : 'after';
+        photoValue = await widget.appState.storageApi.uploadBytes(
+          bytes: bytes,
+          filename: '${prefix}_${DateTime.now().millisecondsSinceEpoch}.jpg',
+          folder: 'evidence',
+          token: token,
+        );
+      } else {
+        photoValue = isBefore ? 'Foto inicial registrada' : 'Foto final registrada';
+      }
+
+      if (!mounted) return;
+      if (isBefore) {
+        final pinToSend = _pinInput.trim().isNotEmpty
+            ? _pinInput.trim()
+            : (_job.securityPin.trim().isNotEmpty ? _job.securityPin.trim() : null);
+        await _advancePhase(
+          JobStatus.inProgress,
+          pin: pinToSend,
+          photoBefore: photoValue,
+        );
+      } else {
+        await _advancePhase(
+          JobStatus.forConfirmation,
+          photoAfter: photoValue,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al subir la foto: $e'),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
   }
 
   @override
@@ -714,7 +754,7 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Foto inicial registrada: "${_job.beforePhotoTag ?? "Evidencia inicial"}".\nAl terminar la reparación, captura la foto del acabado para solicitar la conformidad del cliente.',
+                'Foto inicial registrada.\nAl terminar la reparación, captura la foto del acabado para solicitar la conformidad del cliente.',
                 style: AppTypography.bodyMd.copyWith(color: AppColors.neutral),
               ),
               const SizedBox(height: 16),

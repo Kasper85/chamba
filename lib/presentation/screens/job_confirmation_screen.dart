@@ -8,6 +8,7 @@ import '../../core/widgets/chamba_card.dart';
 import '../../core/widgets/chamba_badge.dart';
 import '../../data/models/job_request.dart';
 import '../state/app_state.dart';
+import '../widgets/evidence_photo_preview.dart';
 import 'dispute_detail_screen.dart';
 import 'rating_receipt_screen.dart';
 
@@ -485,31 +486,48 @@ class _JobConfirmationScreenState extends State<JobConfirmationScreen> {
                       Positioned.fill(
                         child: Container(
                           color: const Color(0xFFE8F5E9),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(Icons.check_circle_outline, size: 48, color: AppColors.tertiary),
-                              const SizedBox(height: 8),
-                              Text(
-                                'FOTO DESPUÉS',
-                                style: AppTypography.headlineSm.copyWith(
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 14,
-                                  color: AppColors.tertiary,
+                          child: _job.afterPhotoTag != null
+                              ? Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    EvidencePhotoPreview(
+                                      url: _job.afterPhotoTag,
+                                      height: height,
+                                      borderRadius: 0,
+                                      fallbackLabel: 'Trabajo concluido',
+                                    ),
+                                    Positioned(
+                                      right: 10,
+                                      bottom: 10,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black54,
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: const Text(
+                                          'DESPUÉS',
+                                          style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const Icon(Icons.check_circle_outline, size: 48, color: AppColors.tertiary),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      'FOTO DESPUÉS',
+                                      style: AppTypography.headlineSm.copyWith(
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 14,
+                                        color: AppColors.tertiary,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                                child: Text(
-                                  _job.afterPhotoTag ?? 'Trabajo concluido según especificaciones',
-                                  style: AppTypography.labelSm.copyWith(color: AppColors.neutral),
-                                  textAlign: TextAlign.center,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
                         ),
                       ),
 
@@ -523,31 +541,48 @@ class _JobConfirmationScreenState extends State<JobConfirmationScreen> {
                           child: Container(
                             width: width,
                             color: const Color(0xFFFFEBEE),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(Icons.history_outlined, size: 48, color: AppColors.sosRed),
-                                const SizedBox(height: 8),
-                                Text(
-                                  'FOTO ANTES',
-                                  style: AppTypography.headlineSm.copyWith(
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 14,
-                                    color: AppColors.sosRed,
+                            child: _job.beforePhotoTag != null
+                                ? Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      EvidencePhotoPreview(
+                                        url: _job.beforePhotoTag,
+                                        height: height,
+                                        borderRadius: 0,
+                                        fallbackLabel: 'Estado inicial',
+                                      ),
+                                      Positioned(
+                                        left: 10,
+                                        bottom: 10,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black54,
+                                            borderRadius: BorderRadius.circular(8),
+                                          ),
+                                          child: const Text(
+                                            'ANTES',
+                                            style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      const Icon(Icons.history_outlined, size: 48, color: AppColors.sosRed),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        'FOTO ANTES',
+                                        style: AppTypography.headlineSm.copyWith(
+                                          fontWeight: FontWeight.w900,
+                                          fontSize: 14,
+                                          color: AppColors.sosRed,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                                  child: Text(
-                                    _job.beforePhotoTag ?? 'Estado inicial del problema',
-                                    style: AppTypography.labelSm.copyWith(color: AppColors.neutral),
-                                    textAlign: TextAlign.center,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
                           ),
                         ),
                       ),

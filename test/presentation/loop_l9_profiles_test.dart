@@ -123,7 +123,7 @@ void main() {
       expect(find.text('Agregar Nueva Dirección'), findsOneWidget);
     });
 
-    testWidgets('Botón Métodos de Pago Preferidos abre modal con aviso de pagos simulados', (WidgetTester tester) async {
+    testWidgets('Botón Cargar saldo abre hoja con montos S/ 50, S/ 100 y S/ 200', (WidgetTester tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: UserProfileScreen(appState: appState),
@@ -131,16 +131,15 @@ void main() {
       );
       await tester.pump();
 
-      // Tap en Métodos de Pago
-      final paymentOption = find.text('Métodos de Pago Preferidos');
-      await tester.ensureVisible(paymentOption);
-      await tester.tap(paymentOption);
+      final topupButton = find.text('Cargar saldo');
+      await tester.ensureVisible(topupButton);
+      await tester.tap(topupButton);
       await tester.pumpAndSettle();
 
-      expect(find.text('Métodos de Pago Preferidos'), findsNWidgets(2)); // Tile + Modal Header
-      expect(find.textContaining('Pagos 100% simulados'), findsOneWidget);
-      expect(find.text('Yape / Plin (DEMO)'), findsAtLeastNWidgets(1));
-      expect(find.text('Tarjeta Débito / Crédito (DEMO)'), findsOneWidget);
+      expect(find.text('Cargar Saldo CHAMBA'), findsOneWidget);
+      expect(find.text('S/ 50'), findsOneWidget);
+      expect(find.text('S/ 100'), findsOneWidget);
+      expect(find.text('S/ 200'), findsOneWidget);
     });
 
     testWidgets('Botón Seguridad y Verificación DNI muestra etiqueta DEMO explícita', (WidgetTester tester) async {

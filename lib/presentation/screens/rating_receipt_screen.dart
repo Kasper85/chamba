@@ -7,6 +7,7 @@ import '../../core/widgets/chamba_card.dart';
 import '../../core/widgets/chamba_badge.dart';
 import '../../data/models/job_request.dart';
 import '../state/app_state.dart';
+import '../widgets/evidence_photo_preview.dart';
 
 /// Pantalla de Calificación mutua, propina opcional y Recibo Formal (ALCANCE.md §6, §7, §8 L8)
 class RatingReceiptScreen extends StatefulWidget {
@@ -377,12 +378,11 @@ class _RatingReceiptScreenState extends State<RatingReceiptScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title, style: AppTypography.labelSm.copyWith(fontWeight: FontWeight.w700, fontSize: 11)),
-          const SizedBox(height: 2),
-          Text(
-            tag,
-            style: AppTypography.labelSm.copyWith(color: AppColors.muted, fontSize: 10),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          const SizedBox(height: 4),
+          EvidencePhotoPreview(
+            url: tag,
+            height: 56,
+            fallbackLabel: 'Foto registrada',
           ),
         ],
       ),

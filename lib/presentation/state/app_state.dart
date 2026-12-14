@@ -39,7 +39,6 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   final Map<String, Map<String, double>> _liveWorkerLocations = {};
   bool _hasConnectedSocketOnce = false;
   bool _lastKnownSocketConnected = false;
-  String _preferredPaymentMethod = 'YAPE_PLIN_DEMO';
 
   late final AuthState authState;
   late final JobsState jobsState;
@@ -321,22 +320,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       authState.setSession(user, token);
   Future<void> updateUser(UserAccount user) => authState.updateUser(user);
   Future<void> logout() => authState.logout();
-  String get preferredPaymentMethod => _preferredPaymentMethod;
 
-  Future<void> setPreferredPaymentMethod(String method) async {
-    if (method != 'YAPE_PLIN_DEMO' && method != 'TARJETA_DEMO') return;
-    _preferredPaymentMethod = method;
-    await _localCache.savePreferredPaymentMethod(method);
-    notifyListeners();
-  }
-
-  Future<bool> restoreSession() async {
-    final savedMethod = await _localCache.loadPreferredPaymentMethod();
-    if (savedMethod == 'YAPE_PLIN_DEMO' || savedMethod == 'TARJETA_DEMO') {
-      _preferredPaymentMethod = savedMethod!;
-    }
-    return authState.restoreSession();
-  }
+  Future<bool> restoreSession() => authState.restoreSession();
   Future<void> refreshUserProfile() => authState.refreshUserProfile();
   void switchRole(UserRole role) => authState.switchRole(role);
   void toggleUserRole() => authState.toggleUserRole();
@@ -351,6 +336,21 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> fetchWallet() =>
       walletState.fetchWallet(token: authState.authToken);
+
+  Future<double> topupWallet(double amount) =>
+      walletState.topupWallet(token: authState.authToken, amount: amount);
+
+  Future<double> withdrawWallet({
+    required double amount,
+    required String destination,
+    required String idempotencyKey,
+  }) =>
+      walletState.withdrawWallet(
+        token: authState.authToken,
+        amount: amount,
+        destination: destination,
+        idempotencyKey: idempotencyKey,
+      );
 
   // --- Delegación JobsState ---
   List<JobRequest> get jobs => jobsState.jobs;
@@ -684,7 +684,6 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<JobRequest?> acceptBid({
     required String jobId,
     required String bidId,
-    String? paymentMethod,
   }) =>
       jobsState.acceptBid(
         jobId: jobId,
@@ -694,7 +693,6 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         token: authState.authToken,
         onChatMessage: chatState.addMessage,
         onNotification: chatState.addNotification,
-        paymentMethod: paymentMethod,
       );
 
   Future<bool> verifyJobPin({

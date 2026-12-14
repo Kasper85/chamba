@@ -41,35 +41,7 @@ class _FakeSocket extends EventsSocketService {
 }
 
 void main() {
-  test('L11: preferredPaymentMethod persists in LocalCacheService and restores on startup', () async {
-    final mem = _MemStorage();
-    final cache = LocalCacheService(storage: mem);
-    final appState = AppState(
-      apiClient: ApiClient(),
-      sessionStorage: _FakeSessionStorage(),
-      localCache: cache,
-      eventsSocket: _FakeSocket(),
-      useMockData: true,
-    );
-
-    expect(appState.preferredPaymentMethod, 'YAPE_PLIN_DEMO');
-    await appState.setPreferredPaymentMethod('TARJETA_DEMO');
-    expect(appState.preferredPaymentMethod, 'TARJETA_DEMO');
-    appState.dispose();
-
-    final restored = AppState(
-      apiClient: ApiClient(),
-      sessionStorage: _FakeSessionStorage(),
-      localCache: LocalCacheService(storage: mem),
-      eventsSocket: _FakeSocket(),
-      useMockData: true,
-    );
-    await restored.restoreSession();
-    expect(restored.preferredPaymentMethod, 'TARJETA_DEMO');
-    restored.dispose();
-  });
-
-  testWidgets('L11: UserProfileScreen hides Efectivo and 4242, and ChatScreen shows Proximamente', (tester) async {
+  testWidgets('V2: UserProfileScreen shows Saldo CHAMBA and Cargar saldo without DEMO payment methods', (tester) async {
     final appState = AppState(
       apiClient: ApiClient(),
       sessionStorage: _FakeSessionStorage(),
@@ -85,16 +57,10 @@ void main() {
     );
     await tester.pump();
     expect(find.textContaining('Efectivo'), findsNothing);
-
-    await tester.ensureVisible(find.text('Métodos de Pago Preferidos'));
-    await tester.tap(find.text('Métodos de Pago Preferidos'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(find.text('Efectivo contra entrega'), findsNothing);
-    expect(find.textContaining('4242'), findsNothing);
-    expect(find.text('Yape / Plin (DEMO)'), findsNWidgets(2));
-    expect(find.text('Tarjeta Débito / Crédito (DEMO)'), findsOneWidget);
+    expect(find.textContaining('YAPE_PLIN_DEMO'), findsNothing);
+    expect(find.textContaining('TARJETA_DEMO'), findsNothing);
+    expect(find.text('Saldo CHAMBA'), findsOneWidget);
+    expect(find.text('Cargar saldo'), findsOneWidget);
 
     await tester.pumpWidget(
       MaterialApp(

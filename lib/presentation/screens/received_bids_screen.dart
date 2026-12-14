@@ -13,6 +13,7 @@ import '../../data/models/worker_profile.dart';
 import '../../data/services/api_client.dart';
 import '../state/app_state.dart';
 import '../widgets/bids/received_bid_card.dart';
+import '../widgets/topup_wallet_sheet.dart';
 import 'worker_profile_detail_screen.dart';
 import 'chat_screen.dart';
 import 'job_tracking_screen.dart';
@@ -324,7 +325,7 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'S/ ${agreedPrice.toStringAsFixed(0)} + S/ 2 tarifa = S/ ${totalEscrow.toStringAsFixed(0)}',
+                          'Pago con Saldo CHAMBA · S/ ${agreedPrice.toStringAsFixed(0)} + S/ 2 tarifa = S/ ${totalEscrow.toStringAsFixed(0)}',
                           style: AppTypography.labelSm.copyWith(
                             color: const Color(0xFF1E40AF),
                             fontWeight: FontWeight.w700,
@@ -360,14 +361,12 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
   Future<void> _executeAcceptAndHold(
     Bid bid,
     double agreedPrice,
-    double totalEscrow, {
-    String? paymentMethod,
-  }) async {
+    double totalEscrow,
+  ) async {
     try {
       await widget.appState.acceptBid(
         jobId: _currentJob.id,
         bidId: bid.id,
-        paymentMethod: paymentMethod,
       );
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -388,13 +387,13 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
               children: [
                 Icon(Icons.account_balance_wallet_outlined, color: AppColors.secondary),
                 SizedBox(width: 8),
-                Expanded(child: Text('No tienes saldo suficiente')),
+                Expanded(child: Text('Saldo insuficiente')),
               ],
             ),
             content: Text(
-              'Se requiere retener S/ ${totalReq.toStringAsFixed(2)} (S/ ${agreedPrice.toStringAsFixed(0)} + S/ 2.00 tarifa).\n'
+              'Se requiere retener S/ ${totalReq.toStringAsFixed(2)} con Saldo CHAMBA.\n'
               'Tu saldo disponible es S/ ${available.toStringAsFixed(2)}.\n\n'
-              '¿Quieres recargar exactamente S/ ${missing.toStringAsFixed(2)} para confirmar la oferta?',
+              'Te faltan S/ ${missing.toStringAsFixed(2)}.',
               style: AppTypography.bodyMd,
             ),
             actions: [
@@ -402,48 +401,20 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
                 onPressed: () => Navigator.of(ctx).pop(),
                 child: const Text('Cancelar', style: TextStyle(color: AppColors.muted)),
               ),
-              OutlinedButton(
-                onPressed: () {
-                  final altMethod =
-                      widget.appState.preferredPaymentMethod == 'TARJETA_DEMO'
-                          ? 'YAPE_PLIN_DEMO'
-                          : 'TARJETA_DEMO';
-                  Navigator.of(ctx).pop();
-                  _executeAcceptAndHold(
-                    bid,
-                    agreedPrice,
-                    totalEscrow,
-                    paymentMethod: altMethod,
-                  );
-                },
-                child: Text(
-                  widget.appState.preferredPaymentMethod == 'TARJETA_DEMO'
-                      ? 'Yape / Plin (DEMO)'
-                      : 'Tarjeta (DEMO)',
-                ),
-              ),
               ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor:
-                      widget.appState.preferredPaymentMethod == 'TARJETA_DEMO'
-                          ? AppColors.primary
-                          : const Color(0xFF7209B7),
-                ),
-                onPressed: () {
+                style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+                onPressed: () async {
                   Navigator.of(ctx).pop();
-                  _executeAcceptAndHold(
-                    bid,
-                    agreedPrice,
-                    totalEscrow,
-                    paymentMethod: widget.appState.preferredPaymentMethod,
+                  final toppedUp = await showTopupWalletSheet(
+                    context,
+                    appState: widget.appState,
+                    missingAmount: missing,
                   );
+                  if (toppedUp && mounted) {
+                    await _executeAcceptAndHold(bid, agreedPrice, totalEscrow);
+                  }
                 },
-                child: Text(
-                  widget.appState.preferredPaymentMethod == 'TARJETA_DEMO'
-                      ? 'Tarjeta (DEMO)'
-                      : 'Yape / Plin (DEMO)',
-                  style: const TextStyle(color: Colors.white),
-                ),
+                child: const Text('Cargar saldo', style: TextStyle(color: Colors.white)),
               ),
             ],
           ),

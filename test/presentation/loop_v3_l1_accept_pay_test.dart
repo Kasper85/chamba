@@ -51,7 +51,7 @@ class _FakeSessionStorage extends SessionStorage {
 
 class _FakeAcceptApiService extends JobsApiService {
   final List<JobRequest> jobsList;
-  final Future<JobRequest> Function(String jobId, String bidId, String? paymentMethod)? onAccept;
+  final Future<JobRequest> Function(String jobId, String bidId)? onAccept;
 
   _FakeAcceptApiService({required this.jobsList, this.onAccept}) : super(apiClient: ApiClient());
 
@@ -64,11 +64,10 @@ class _FakeAcceptApiService extends JobsApiService {
   Future<JobRequest> acceptBid({
     required String jobId,
     required String bidId,
-    String? paymentMethod,
     String? token,
   }) async {
     if (onAccept != null) {
-      return onAccept!(jobId, bidId, paymentMethod);
+      return onAccept!(jobId, bidId);
     }
     throw const ApiException('No implementado');
   }
@@ -131,29 +130,26 @@ void main() {
     expect(find.text('Estoy en camino'), findsOneWidget);
   });
 
-  testWidgets('L1: Saldo insuficiente muestra opciones Yape/Plin (DEMO), Tarjeta (DEMO) y Cancelar', (tester) async {
+  testWidgets('V2: Saldo insuficiente muestra "Te faltan S/ X" y botón Cargar saldo', (tester) async {
     tester.view.physicalSize = const Size(800, 1400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     final job = makeJob();
-    String? lastPaymentMethod;
+    int acceptCalls = 0;
     final fakeApi = _FakeAcceptApiService(
       jobsList: [job],
-      onAccept: (jobId, bidId, paymentMethod) async {
-        lastPaymentMethod = paymentMethod;
-        if (paymentMethod == null) {
-          throw const ApiException(
-            'Saldo insuficiente',
-            400,
-            {
-              'code': 'SALDO_INSUFICIENTE',
-              'totalRequired': 72.0,
-              'available': 0.0,
-              'missing': 72.0,
-            },
-          );
-        }
-        return job.copyWith(status: JobStatus.accepted);
+      onAccept: (jobId, bidId) async {
+        acceptCalls++;
+        throw const ApiException(
+          'Saldo insuficiente',
+          400,
+          {
+            'code': 'SALDO_INSUFICIENTE',
+            'totalRequired': 72.0,
+            'available': 0.0,
+            'missing': 72.0,
+          },
+        );
       },
     );
 
@@ -187,14 +183,19 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(find.text('No tienes saldo suficiente'), findsOneWidget);
-    expect(find.text('Yape / Plin (DEMO)'), findsOneWidget);
-    expect(find.text('Tarjeta (DEMO)'), findsOneWidget);
+    expect(find.text('Saldo insuficiente'), findsOneWidget);
+    expect(find.textContaining('Te faltan S/ 72.00'), findsOneWidget);
+    expect(find.text('Cargar saldo'), findsOneWidget);
     expect(find.text('Cancelar'), findsOneWidget);
+    expect(acceptCalls, 1);
 
-    await tester.tap(find.text('Yape / Plin (DEMO)'));
+    await tester.tap(find.text('Cargar saldo'));
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(lastPaymentMethod, 'YAPE_PLIN_DEMO');
+    expect(find.text('Cargar Saldo CHAMBA'), findsOneWidget);
+    expect(find.text('S/ 50'), findsOneWidget);
+    expect(find.text('S/ 100'), findsOneWidget);
+    expect(find.text('S/ 200'), findsOneWidget);
   });
 
   testWidgets('L1: Error de red NO muestra diálogo de saldo insuficiente', (tester) async {
@@ -204,7 +205,7 @@ void main() {
     final job = makeJob();
     final fakeApi = _FakeAcceptApiService(
       jobsList: [job],
-      onAccept: (_, _, _) async => throw const ApiException('Sin conexión a internet'),
+      onAccept: (_, _) async => throw const ApiException('Sin conexión a internet'),
     );
 
     final appState = AppState(

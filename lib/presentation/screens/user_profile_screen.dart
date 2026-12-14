@@ -5,6 +5,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/chamba_card.dart';
 import '../state/app_state.dart';
+import '../widgets/topup_wallet_sheet.dart';
 import 'notifications_sheet.dart';
 import 'settings_screen.dart';
 import 'welcome_screen.dart';
@@ -227,14 +228,74 @@ class UserProfileScreen extends StatelessWidget {
               subtitle: appState.clientAddress,
               onTap: () => _showAddressesModal(context),
             ),
-            _buildOptionTile(
-              context,
-              icon: Icons.payment_outlined,
-              title: 'Métodos de Pago Preferidos',
-              subtitle: appState.preferredPaymentMethod == 'TARJETA_DEMO'
-                  ? 'Tarjeta Débito / Crédito (DEMO)'
-                  : 'Yape / Plin (DEMO)',
-              onTap: () => _showPaymentMethodsModal(context),
+            ListenableBuilder(
+              listenable: appState,
+              builder: (context, _) {
+                if (appState.walletSummary == null &&
+                    !appState.isLoadingWallet &&
+                    !appState.authState.useMockData &&
+                    appState.authToken != null) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    appState.fetchWallet();
+                  });
+                }
+                final available =
+                    appState.walletSummary?.availableBalance ?? 0.0;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: ChambaCard(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 12),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            Icons.account_balance_wallet_outlined,
+                            color: AppColors.primary,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Saldo CHAMBA',
+                                style: AppTypography.bodyLgMedium.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                              Text(
+                                'S/ ${available.toStringAsFixed(2)} disponible',
+                                style: AppTypography.labelSm.copyWith(
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => showTopupWalletSheet(
+                            context,
+                            appState: appState,
+                          ),
+                          child: const Text(
+                            'Cargar saldo',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
             _buildOptionTile(
               context,
@@ -515,120 +576,6 @@ class UserProfileScreen extends StatelessWidget {
                         behavior: SnackBarBehavior.floating,
                       ),
                     );
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    },
-  );
-}
-
-  void _showPaymentMethodsModal(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return Material(
-          color: Colors.white,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 44,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: const Color(0x33202D33),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  'Métodos de Pago Preferidos',
-                  style: AppTypography.headlineSm.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.primary,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFEF3C7),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFF59E0B)),
-                  ),
-                  child: const Text(
-                    '💡 Pagos 100% simulados con garantía Escrow para Chiclayo (§8 L9).',
-                    style: TextStyle(fontSize: 11.5, color: Color(0xFF92400E), fontWeight: FontWeight.w600),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                ListTile(
-                  leading: const Icon(Icons.qr_code_2, color: Color(0xFF7209B7), size: 28),
-                  title: const Text('Yape / Plin (DEMO)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                  subtitle: const Text('Pago simulado instantáneo y custodia en garantía', style: TextStyle(fontSize: 11.5)),
-                  trailing: appState.preferredPaymentMethod == 'YAPE_PLIN_DEMO'
-                      ? const Icon(Icons.check_circle, color: AppColors.secondary)
-                      : null,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: const BorderSide(color: Color(0x1F202D33)),
-                  ),
-                  onTap: () async {
-                    final nav = Navigator.of(ctx);
-                    await appState.setPreferredPaymentMethod('YAPE_PLIN_DEMO');
-                    final token = appState.authToken;
-                    if (!AppConfig.useMockData && token != null) {
-                      try {
-                        await appState.profileApi.createPaymentMethod(
-                          token: token,
-                          type: 'YAPE',
-                          label: 'Yape / Plin',
-                          isDefault: true,
-                        );
-                      } catch (_) {}
-                    }
-                    nav.pop();
-                  },
-                ),
-                const SizedBox(height: 8),
-                ListTile(
-                  leading: const Icon(Icons.credit_card, color: AppColors.primary, size: 26),
-                  title: const Text('Tarjeta Débito / Crédito (DEMO)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                  subtitle: const Text('Pago simulado con tarjeta sin cargo real', style: TextStyle(fontSize: 11.5)),
-                  trailing: appState.preferredPaymentMethod == 'TARJETA_DEMO'
-                      ? const Icon(Icons.check_circle, color: AppColors.secondary)
-                      : null,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: const BorderSide(color: Color(0x1F202D33)),
-                  ),
-                  onTap: () async {
-                    final nav = Navigator.of(ctx);
-                    await appState.setPreferredPaymentMethod('TARJETA_DEMO');
-                    final token = appState.authToken;
-                    if (!AppConfig.useMockData && token != null) {
-                      try {
-                        await appState.profileApi.createPaymentMethod(
-                          token: token,
-                          type: 'TARJETA',
-                          label: 'Tarjeta Débito / Crédito',
-                          isDefault: true,
-                        );
-                      } catch (_) {}
-                    }
-                    nav.pop();
                   },
                 ),
               ],

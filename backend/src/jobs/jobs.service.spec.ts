@@ -326,7 +326,7 @@ describe('JobsService (Unit Tests)', () => {
       expect(mockPrismaService.jobRequest.update).not.toHaveBeenCalled();
     });
 
-    it('debe recargar exactamente lo faltante y retener cuando se envía paymentMethod=YAPE_PLIN_DEMO', async () => {
+    it('debe lanzar BadRequestException SALDO_INSUFICIENTE cuando el saldo es insuficiente', async () => {
       mockPrismaService.jobRequest.findUnique.mockResolvedValue(mockJob);
       mockPrismaService.bid.findUnique.mockResolvedValue(mockBid);
       mockPrismaService.wallet.findUnique.mockResolvedValue({ id: 'wallet-c1', userId: 'client-user-1' });
@@ -334,37 +334,11 @@ describe('JobsService (Unit Tests)', () => {
       mockPrismaService.$queryRaw
         .mockResolvedValueOnce([{ id: 'wallet-c1' }])
         .mockResolvedValueOnce([{ balance: 20.0 }]);
-      mockPrismaService.jobRequest.update.mockResolvedValue({
-        ...mockJob,
-        status: JobStatus.ACEPTADA,
-        workerId: 'wp-1',
-        agreedPrice: 70.0,
-      });
 
-      const res = await service.acceptBid('client-user-1', 'job-1', 'bid-1', 'YAPE_PLIN_DEMO');
-
-      expect(res.status).toBe(JobStatus.ACEPTADA);
-      expect(mockPrismaService.ledgerEntry.create).toHaveBeenCalledTimes(2);
-      expect(mockPrismaService.ledgerEntry.create).toHaveBeenNthCalledWith(
-        1,
-        expect.objectContaining({
-          data: expect.objectContaining({
-            amount: 52.0,
-            type: 'DEPOSIT',
-            jobRequestId: 'job-1',
-          }),
-        }),
-      );
-      expect(mockPrismaService.ledgerEntry.create).toHaveBeenNthCalledWith(
-        2,
-        expect.objectContaining({
-          data: expect.objectContaining({
-            amount: -72.0,
-            type: 'HOLD_ESCROW',
-            jobRequestId: 'job-1',
-          }),
-        }),
-      );
+      await expect(
+        service.acceptBid('client-user-1', 'job-1', 'bid-1'),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockPrismaService.ledgerEntry.create).not.toHaveBeenCalled();
     });
 
     it('doble toque (idempotencia): si ya fue aceptada con HOLD_ESCROW, no duplica asientos', async () => {
@@ -377,7 +351,7 @@ describe('JobsService (Unit Tests)', () => {
       mockPrismaService.bid.findUnique.mockResolvedValue({ ...mockBid, status: 'ACEPTADA' });
       mockPrismaService.ledgerEntry.findFirst.mockResolvedValue({ id: 'hold-1', type: 'HOLD_ESCROW' });
 
-      const res = await service.acceptBid('client-user-1', 'job-1', 'bid-1', 'YAPE_PLIN_DEMO');
+      const res = await service.acceptBid('client-user-1', 'job-1', 'bid-1');
 
       expect(res.status).toBe(JobStatus.ACEPTADA);
       expect(mockPrismaService.ledgerEntry.create).not.toHaveBeenCalled();

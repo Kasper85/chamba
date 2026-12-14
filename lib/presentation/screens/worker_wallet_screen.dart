@@ -4,8 +4,8 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/chamba_card.dart';
 import '../../core/widgets/chamba_button.dart';
 import '../../data/models/wallet_summary.dart';
+import '../../data/services/api_client.dart';
 import '../state/app_state.dart';
-import '../widgets/wallet/wallet_withdraw_option_tile.dart';
 
 class WorkerWalletScreen extends StatefulWidget {
   final AppState appState;
@@ -57,240 +57,159 @@ class _WorkerWalletScreenState extends State<WorkerWalletScreen> {
     }
   }
 
-  final List<Map<String, dynamic>> _weeklyData = const [
-    {'day': 'Lun', 'amount': 80.0},
-    {'day': 'Mar', 'amount': 110.0},
-    {'day': 'Mié', 'amount': 65.0},
-    {'day': 'Jue', 'amount': 95.0},
-    {'day': 'Vie', 'amount': 140.0},
-    {'day': 'Sáb', 'amount': 190.0, 'isBest': true},
-    {'day': 'Dom', 'amount': 20.0},
-  ];
+  void _showWithdrawModal() {
+    final available = widget.appState.walletSummary?.availableBalance ?? 0.0;
+    final phone = widget.appState.authState.currentUser?.phone ?? '';
+    final cleanPhone = phone.replaceAll(RegExp(r'\D'), '');
+    final initialPhone = cleanPhone.startsWith('51') && cleanPhone.length == 11
+        ? cleanPhone.substring(2)
+        : (cleanPhone.length == 9 && cleanPhone.startsWith('9') ? cleanPhone : '');
 
-  final List<Map<String, dynamic>> _movementHistory = const [
-    {
-      'title': 'Liberación de Escrow — Gasfitería',
-      'subtitle': 'Trabajo completado • Ana García',
-      'date': 'Hoy, 11:30 AM',
-      'amount': 190.0,
-      'isIncome': true,
-      'status': 'Completado',
-      'icon': Icons.check_circle_outline,
-    },
-    {
-      'title': 'Liberación de Escrow — Tablero Eléctrico',
-      'subtitle': 'Trabajo completado • Carlos R.',
-      'date': 'Ayer, 4:15 PM',
-      'amount': 140.0,
-      'isIncome': true,
-      'status': 'Completado',
-      'icon': Icons.check_circle_outline,
-    },
-    {
-      'title': 'Retención en Custodia (Escrow)',
-      'subtitle': 'Chamba SOS en camino • Santa Victoria',
-      'date': 'Hace 2 días',
-      'amount': 95.0,
-      'isIncome': false,
-      'status': 'En Escrow',
-      'icon': Icons.lock_clock_outlined,
-    },
-    {
-      'title': 'Bono por Puntualidad Chiclayo',
-      'subtitle': 'Incentivo Plata Chambeador',
-      'date': '12 Oct 2026',
-      'amount': 30.0,
-      'isIncome': true,
-      'status': 'Acreditado',
-      'icon': Icons.card_giftcard,
-    },
-  ];
+    final amountCtrl = TextEditingController(
+      text: available >= 1 ? available.floor().toString() : '',
+    );
+    final phoneCtrl = TextEditingController(text: initialPhone);
+    final idempotencyKey = 'wd-${DateTime.now().microsecondsSinceEpoch}';
+    bool isSubmitting = false;
+    String? errorMsg;
 
-  void _showDemoWithdrawModal() {
-    final realBalance = widget.appState.walletSummary?.availableBalance;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
-        return Container(
-          padding: const EdgeInsets.all(24),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 44,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: const Color(0x33202D33),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
+        return StatefulBuilder(
+          builder: (modalCtx, setModalState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(modalCtx).viewInsets.bottom,
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(24),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
                 ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: AppColors.workerAccent.withValues(alpha: 0.15),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.account_balance_wallet_rounded,
-                        color: AppColors.workerAccent,
-                        size: 24,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Text(
-                                'Retiro de Fondos',
-                                style: AppTypography.headlineSm.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.primary,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFEF3C7),
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(color: const Color(0xFFF59E0B)),
-                                ),
-                                child: const Text(
-                                  'DEMO',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFFB45309),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          Text(
-                            'Simulador de pasarela de pago para el Taller',
-                            style: AppTypography.labelSm.copyWith(color: AppColors.muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFFECACA)),
-                  ),
-                  child: Row(
+                child: SafeArea(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Icon(Icons.info_outline, color: Color(0xFFDC2626), size: 20),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Aviso: En esta fase de prototipo, los fondos son demostrativos. No se debitan ni transfieren cuentas bancarias reales.',
-                          style: AppTypography.labelSm.copyWith(
-                            color: const Color(0xFF991B1B),
-                            fontSize: 11,
+                      Center(
+                        child: Container(
+                          width: 44,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: const Color(0x33202D33),
+                            borderRadius: BorderRadius.circular(2),
                           ),
                         ),
+                      ),
+                      const SizedBox(height: 18),
+                      Text(
+                        'Solicitar Retiro',
+                        style: AppTypography.headlineSm.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Disponible en Libro Mayor: S/ ${available.toStringAsFixed(2)}',
+                        style: AppTypography.labelSm.copyWith(color: AppColors.muted),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: amountCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(
+                          labelText: 'Monto a retirar (S/)',
+                          prefixText: 'S/ ',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: phoneCtrl,
+                        keyboardType: TextInputType.phone,
+                        maxLength: 9,
+                        decoration: const InputDecoration(
+                          labelText: 'Número Yape / Plin (9 dígitos)',
+                          hintText: '999888777',
+                          counterText: '',
+                        ),
+                      ),
+                      if (errorMsg != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          errorMsg!,
+                          style: AppTypography.labelSm.copyWith(color: AppColors.error),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                      ChambaButton(
+                        label: isSubmitting ? 'Registrando...' : 'Registrar solicitud de retiro',
+                        leadingIcon: Icons.account_balance_wallet_outlined,
+                        backgroundColor: AppColors.workerAccent,
+                        isLoading: isSubmitting,
+                        onPressed: isSubmitting
+                            ? null
+                            : () async {
+                                final parsed = double.tryParse(amountCtrl.text.trim().replaceAll(',', '.'));
+                                final dest = phoneCtrl.text.trim();
+                                if (parsed == null || parsed < 1) {
+                                  setModalState(() => errorMsg = 'Ingresa un monto válido (mínimo S/ 1.00).');
+                                  return;
+                                }
+                                if (parsed > available) {
+                                  setModalState(() => errorMsg = 'No puedes retirar más de tu saldo disponible (S/ ${available.toStringAsFixed(2)}).');
+                                  return;
+                                }
+                                if (!RegExp(r'^9\d{8}$').hasMatch(dest)) {
+                                  setModalState(() => errorMsg = 'Ingresa un número Yape/Plin válido de 9 dígitos (ej. 999888777).');
+                                  return;
+                                }
+
+                                setModalState(() {
+                                  isSubmitting = true;
+                                  errorMsg = null;
+                                });
+
+                                try {
+                                  await widget.appState.withdrawWallet(
+                                    amount: parsed,
+                                    destination: dest,
+                                    idempotencyKey: idempotencyKey,
+                                  );
+                                  if (!mounted) return;
+                                  if (modalCtx.mounted) {
+                                    Navigator.of(modalCtx).pop();
+                                  }
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Solicitud de retiro registrada'),
+                                      backgroundColor: Color(0xFF0F766E),
+                                      behavior: SnackBarBehavior.floating,
+                                    ),
+                                  );
+                                } on ApiException catch (e) {
+                                  setModalState(() {
+                                    isSubmitting = false;
+                                    errorMsg = e.message;
+                                  });
+                                } catch (e) {
+                                  setModalState(() {
+                                    isSubmitting = false;
+                                    errorMsg = e.toString().replaceFirst('Exception: ', '');
+                                  });
+                                }
+                              },
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0x1F173B4D)),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(realBalance != null ? 'Saldo disponible:' : 'Disponible demostrativo:', style: AppTypography.labelSm.copyWith(color: AppColors.muted)),
-                          const SizedBox(height: 2),
-                          Text(
-                            'S/. ${(realBalance ?? 480.0).toStringAsFixed(2)}',
-                            style: AppTypography.numericBidLarge.copyWith(
-                              color: AppColors.primary,
-                              fontSize: 24,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: AppColors.workerAccent.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          'Sin comisión',
-                          style: AppTypography.labelSm.copyWith(
-                            color: AppColors.workerAccent,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text('Destino simulado:', style: AppTypography.labelLg.copyWith(color: AppColors.neutral)),
-                const SizedBox(height: 8),
-                const WalletWithdrawOptionTile(
-                  title: 'Yape BCP (Demo)',
-                  subtitle: '+51 974 812 345 • Jorge Quispe B.',
-                  icon: Icons.qr_code_2,
-                  isDefault: true,
-                ),
-                const WalletWithdrawOptionTile(
-                  title: 'Plin Interbank (Demo)',
-                  subtitle: '+51 974 812 345',
-                  icon: Icons.phone_android,
-                  isDefault: false,
-                ),
-                const SizedBox(height: 18),
-                ChambaButton(
-                  label: 'Simular Retiro de Prueba',
-                  leadingIcon: Icons.bolt_rounded,
-                  backgroundColor: AppColors.workerAccent,
-                  onPressed: () {
-                    Navigator.of(ctx).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('⚡ Simulación completada: Fondos de prueba retirados en modo DEMO.'),
-                        backgroundColor: Color(0xFF0F766E),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     );
@@ -355,20 +274,22 @@ class _WorkerWalletScreenState extends State<WorkerWalletScreen> {
       );
     }
 
-    final availableBal = isReal ? wallet.availableBalance : 480.0;
-    final escrowBal = isReal ? wallet.inEscrowBalance : 220.0;
+    final availableBal = wallet?.availableBalance ?? 0.0;
+    final escrowBal = wallet?.inEscrowBalance ?? 0.0;
 
-    final weeklyItems = isReal
+    final weeklyItems = wallet != null
         ? wallet.calculateWeeklyEarnings()
-        : _weeklyData.map((d) => DailyEarning(
-              day: d['day'] as String,
-              amount: d['amount'] as double,
-              isBest: d['isBest'] as bool? ?? false,
-            )).toList();
+        : const [
+            DailyEarning(day: 'Lun', amount: 0.0),
+            DailyEarning(day: 'Mar', amount: 0.0),
+            DailyEarning(day: 'Mié', amount: 0.0),
+            DailyEarning(day: 'Jue', amount: 0.0),
+            DailyEarning(day: 'Vie', amount: 0.0),
+            DailyEarning(day: 'Sáb', amount: 0.0),
+            DailyEarning(day: 'Dom', amount: 0.0),
+          ];
 
-    final totalWeekly = isReal
-        ? wallet.totalWeeklyEarnings
-        : 700.0;
+    final totalWeekly = wallet?.totalWeeklyEarnings ?? 0.0;
 
     final double maxAmount = weeklyItems.fold<double>(1.0, (m, e) => e.amount > m ? e.amount : m);
 
@@ -389,17 +310,17 @@ class _WorkerWalletScreenState extends State<WorkerWalletScreen> {
             margin: const EdgeInsets.only(right: 16),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: isReal ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
+              color: const Color(0xFFDCFCE7),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: isReal ? const Color(0xFF16A34A) : const Color(0xFFF59E0B),
+                color: const Color(0xFF16A34A),
               ),
             ),
             alignment: Alignment.center,
-            child: Text(
-              isReal ? 'LEDGER' : 'DEMO',
+            child: const Text(
+              'LEDGER',
               style: TextStyle(
-                color: isReal ? const Color(0xFF15803D) : const Color(0xFFB45309),
+                color: Color(0xFF15803D),
                 fontWeight: FontWeight.w800,
                 fontSize: 11,
               ),
@@ -420,27 +341,25 @@ class _WorkerWalletScreenState extends State<WorkerWalletScreen> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: isReal ? const Color(0xFFF0FDF4) : const Color(0xFFFFFBEB),
+                  color: const Color(0xFFF0FDF4),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: isReal ? const Color(0xFFBBF7D0) : const Color(0xFFFDE68A),
+                    color: const Color(0xFFBBF7D0),
                   ),
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      isReal ? Icons.verified_outlined : Icons.shield_outlined,
-                      color: isReal ? const Color(0xFF16A34A) : const Color(0xFFD97706),
+                    const Icon(
+                      Icons.verified_outlined,
+                      color: Color(0xFF16A34A),
                       size: 20,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        isReal
-                            ? 'Billetera respaldada en tiempo real por el Libro Mayor inmutable (FinTech).'
-                            : 'Entorno de Demostración: Los saldos y transacciones son simulados para fines académicos de la app móvil.',
+                        'Billetera respaldada en tiempo real por el Libro Mayor inmutable.',
                         style: AppTypography.labelSm.copyWith(
-                          color: isReal ? const Color(0xFF166534) : const Color(0xFF92400E),
+                          color: const Color(0xFF166534),
                           fontSize: 11.5,
                         ),
                       ),
@@ -540,9 +459,9 @@ class _WorkerWalletScreenState extends State<WorkerWalletScreen> {
                                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                                       elevation: 0,
                                     ),
-                                    onPressed: _showDemoWithdrawModal,
+                                    onPressed: _showWithdrawModal,
                                     child: const Text(
-                                      'Retirar (Demo)',
+                                      'Retirar',
                                       textAlign: TextAlign.center,
                                       style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11),
                                     ),
@@ -765,85 +684,7 @@ class _WorkerWalletScreenState extends State<WorkerWalletScreen> {
               ),
               const SizedBox(height: 16),
 
-              // Gamification Level Chamba: Solo en modo DEMO (no inventar para usuarios reales)
-              if (!isReal) ...[
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF1E293B), Color(0xFF0F172A)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x20000000),
-                        blurRadius: 8,
-                        offset: Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          const Icon(Icons.workspace_premium_rounded, color: Colors.amber, size: 20),
-                          Text(
-                            'Nivel Plata (DEMO)',
-                            style: AppTypography.bodyLgMedium.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          Text(
-                            '• Próximo: Maestro Chamba Oro',
-                            style: AppTypography.labelSm.copyWith(
-                              color: Colors.amber,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: const LinearProgressIndicator(
-                          value: 142 / 150,
-                          minHeight: 8,
-                          backgroundColor: Colors.white12,
-                          valueColor: AlwaysStoppedAnimation<Color>(Colors.amber),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 8,
-                        runSpacing: 4,
-                        children: [
-                          Text(
-                            '142 / 150 chambas (Faltan 8)',
-                            style: AppTypography.labelSm.copyWith(color: Colors.white70, fontSize: 11),
-                          ),
-                          Text(
-                            '95% completado',
-                            style: AppTypography.labelSm.copyWith(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-              ],
-
-              // History of Movements (Real Ledger Entries o Mock Fallback)
+              // History of Movements (Real Ledger Entries)
               ChambaCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -862,13 +703,13 @@ class _WorkerWalletScreenState extends State<WorkerWalletScreen> {
                           ),
                         ),
                         Text(
-                          isReal ? 'Libro Mayor Inmutable' : 'Últimos 7 días',
+                          'Libro Mayor Inmutable',
                           style: AppTypography.labelSm.copyWith(color: AppColors.muted),
                         ),
                       ],
                     ),
                     const SizedBox(height: 12),
-                    if (isReal && wallet.recentTransactions.isEmpty)
+                    if (wallet == null || wallet.recentTransactions.isEmpty)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 24.0),
                         child: Center(
@@ -940,6 +781,12 @@ class _WorkerWalletScreenState extends State<WorkerWalletScreen> {
                             circleBg = const Color(0xFFDCFCE7);
                             iconColor = const Color(0xFF16A34A);
                             break;
+                          case 'WITHDRAW':
+                            title = 'Solicitud de retiro';
+                            iconData = Icons.outbound_outlined;
+                            circleBg = const Color(0xFFFEF3C7);
+                            iconColor = const Color(0xFFD97706);
+                            break;
                           default:
                             title = 'Movimiento (${tx.type})';
                             iconData = isIncome ? Icons.check_circle_outline : Icons.receipt_long_outlined;
@@ -1003,86 +850,9 @@ class _WorkerWalletScreenState extends State<WorkerWalletScreen> {
                                     ),
                                   ),
                                   Text(
-                                    isIncome ? 'Acreditado' : 'En Custodia',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.w600,
-                                      color: isIncome ? const Color(0xFF16A34A) : const Color(0xFF2563EB),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        );
-                      })
-                    else
-                      ..._movementHistory.map((item) {
-                        final isIncome = item['isIncome'] as bool;
-                        final amount = item['amount'] as double;
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 12.0),
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(6),
-                                decoration: BoxDecoration(
-                                  color: isIncome
-                                      ? const Color(0xFFDCFCE7)
-                                      : const Color(0xFFDBEAFE),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Icon(
-                                  item['icon'] as IconData,
-                                  size: 16,
-                                  color: isIncome
-                                      ? const Color(0xFF16A34A)
-                                      : const Color(0xFF2563EB),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      item['title'] as String,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTypography.labelLg.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '${item['subtitle']} • ${item['date']}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTypography.labelSm.copyWith(
-                                        color: AppColors.muted,
-                                        fontSize: 10,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    '${isIncome ? "+" : ""}S/. ${amount.toStringAsFixed(2)}',
-                                    style: AppTypography.bodyLgMedium.copyWith(
-                                      fontWeight: FontWeight.w800,
-                                      color: isIncome ? const Color(0xFF16A34A) : const Color(0xFF1E40AF),
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                  Text(
-                                    item['status'] as String,
+                                    tx.type == 'WITHDRAW'
+                                        ? 'Registrada'
+                                        : (isIncome ? 'Acreditado' : 'En Custodia'),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(

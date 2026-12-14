@@ -174,19 +174,15 @@ class JobsApiService {
     return Bid.fromJson(data);
   }
 
-  /// El cliente acepta una oferta y retiene fondos en garantía en una sola operación (L1).
+  /// El cliente acepta una oferta y retiene fondos en garantía desde Saldo CHAMBA (V2).
   Future<JobRequest> acceptBid({
     required String jobId,
     required String bidId,
-    String? paymentMethod,
     String? token,
   }) async {
-    final body = <String, dynamic>{
-      'paymentMethod': ?paymentMethod,
-    };
     final response = await apiClient.post(
       '/api/v1/jobs/$jobId/bids/$bidId/accept',
-      body: body,
+      body: const <String, dynamic>{},
       token: token,
     );
 

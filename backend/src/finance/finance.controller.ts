@@ -9,6 +9,8 @@ import { HoldEscrowDto } from './dto/hold-escrow.dto.js';
 import { ReleaseEscrowDto } from './dto/release-escrow.dto.js';
 import { RefundEscrowDto } from './dto/refund-escrow.dto.js';
 import { DepositWalletDto } from './dto/deposit-wallet.dto.js';
+import { TopupWalletDto } from './dto/topup-wallet.dto.js';
+import { WithdrawWalletDto } from './dto/withdraw-wallet.dto.js';
 
 @ApiTags('Finance & Escrow (FinTech)')
 @Controller('finance')
@@ -120,6 +122,42 @@ export class FinanceController {
       dto.amount,
       dto.description,
       dto.jobRequestId,
+    );
+  }
+
+  @Post('topup')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Cargar saldo en la billetera propia del usuario autenticado (máx. S/ 500 por carga, tope S/ 2000)',
+  })
+  @ApiResponse({ status: 201, description: 'Saldo cargado en el Libro Mayor' })
+  @ApiResponse({ status: 400, description: 'Monto fuera de rango o supera saldo máximo de S/ 2000' })
+  @ApiResponse({ status: 403, description: 'Carga de saldo deshabilitada (DISABLE_SELF_TOPUP=true)' })
+  async topup(
+    @CurrentUser() user: { id: string },
+    @Body() dto: TopupWalletDto,
+  ) {
+    return this.financeService.topupSelfWallet(user.id, dto.amount);
+  }
+
+  @Post('withdraw')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Registrar solicitud de retiro de saldo disponible a Yape/Plin (V3)',
+  })
+  @ApiResponse({ status: 201, description: 'Solicitud de retiro registrada en el Libro Mayor' })
+  @ApiResponse({ status: 400, description: 'Saldo insuficiente o datos inválidos' })
+  async withdraw(
+    @CurrentUser() user: { id: string },
+    @Body() dto: WithdrawWalletDto,
+  ) {
+    return this.financeService.withdrawFunds(
+      user.id,
+      dto.amount,
+      dto.destination,
+      dto.idempotencyKey,
     );
   }
 

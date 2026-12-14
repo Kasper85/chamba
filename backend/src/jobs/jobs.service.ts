@@ -648,17 +648,15 @@ export class JobsService {
   }
 
   /**
-   * El cliente acepta una oferta y retiene los fondos en garantía en una sola transacción (L1).
+   * El cliente acepta una oferta y retiene los fondos en garantía desde Saldo CHAMBA (V2).
    * - Si el saldo alcanza, retiene directamente (precio + S/ 2).
-   * - Si no alcanza y no se envía paymentMethod, lanza SALDO_INSUFICIENTE con totalRequired, available y missing.
-   * - Si no alcanza y se envía paymentMethod (YAPE_PLIN_DEMO | TARJETA_DEMO), recarga exactamente lo faltante y retiene.
+   * - Si no alcanza, lanza SALDO_INSUFICIENTE con totalRequired, available y missing.
    * - Idempotente ante doble toque: si ya está ACEPTADA para el mismo bid/trabajador y con HOLD_ESCROW, no duplica asientos.
    */
   async acceptBid(
     userId: string,
     jobId: string,
     bidId: string,
-    paymentMethod?: 'YAPE_PLIN_DEMO' | 'TARJETA_DEMO',
   ) {
     const { updatedJob, agreedPrice, alreadyAccepted } = await this.prisma.$transaction(
       async (tx) => {
@@ -761,25 +759,12 @@ export class JobsService {
           const missing = Number(Math.max(0, totalRequired - available).toFixed(2));
 
           if (missing > 0) {
-            if (!paymentMethod) {
-              throw new BadRequestException({
-                code: 'SALDO_INSUFICIENTE',
-                message: `Saldo insuficiente. Necesitas S/ ${totalRequired.toFixed(2)}, tienes S/ ${available.toFixed(2)} y te faltan S/ ${missing.toFixed(2)}.`,
-                totalRequired,
-                available,
-                missing,
-              });
-            }
-
-            const methodLabel = paymentMethod === 'YAPE_PLIN_DEMO' ? 'Yape/Plin (DEMO)' : 'Tarjeta (DEMO)';
-            await tx.ledgerEntry.create({
-              data: {
-                walletId: wallet.id,
-                amount: missing,
-                type: 'DEPOSIT',
-                jobRequestId: jobId,
-                description: `Recarga exacta vía ${methodLabel} para chamba #${jobId}`,
-              },
+            throw new BadRequestException({
+              code: 'SALDO_INSUFICIENTE',
+              message: `Saldo insuficiente. Necesitas S/ ${totalRequired.toFixed(2)}, tienes S/ ${available.toFixed(2)} y te faltan S/ ${missing.toFixed(2)}.`,
+              totalRequired,
+              available,
+              missing,
             });
           }
 

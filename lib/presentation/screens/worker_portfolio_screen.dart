@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import '../../core/config/app_config.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/chamba_card.dart';
@@ -24,13 +23,28 @@ class _WorkerPortfolioScreenState extends State<WorkerPortfolioScreen> {
   final ImagePicker _picker = ImagePicker();
   bool _isUploading = false;
 
-  Future<void> _uploadRealPortfolioProject(BuildContext sheetCtx) async {
+  Future<void> _uploadRealPortfolioProject(
+    BuildContext sheetCtx, {
+    required ImageSource source,
+  }) async {
     final token = widget.appState.authToken;
     if (token == null) return;
 
-    final beforeFile = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
+    XFile? beforeFile = await _picker.pickImage(source: source, imageQuality: 80);
+    if (beforeFile == null) {
+      try {
+        final lost = await _picker.retrieveLostData();
+        if (!lost.isEmpty && lost.file != null) beforeFile = lost.file;
+      } catch (_) {}
+    }
     if (beforeFile == null) return;
-    final afterFile = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
+    XFile? afterFile = await _picker.pickImage(source: source, imageQuality: 80);
+    if (afterFile == null) {
+      try {
+        final lost = await _picker.retrieveLostData();
+        if (!lost.isEmpty && lost.file != null) afterFile = lost.file;
+      } catch (_) {}
+    }
     if (afterFile == null) return;
 
     if (!mounted) return;
@@ -181,28 +195,32 @@ class _WorkerPortfolioScreenState extends State<WorkerPortfolioScreen> {
                 ChambaButton(
                   label: _isUploading
                       ? 'Subiendo evidencias...'
-                      : (AppConfig.useMockData
-                          ? 'Simular Carga de Fotos (Demo)'
-                          : 'Seleccionar Fotos Antes/Después y Subir'),
-                  leadingIcon: Icons.cloud_upload_outlined,
+                      : 'Tomar Fotos Antes/Después (Cámara)',
+                  leadingIcon: Icons.camera_alt_outlined,
                   backgroundColor: AppColors.workerAccent,
                   onPressed: _isUploading
                       ? null
-                      : () {
-                          if (!AppConfig.useMockData &&
-                              widget.appState.authToken != null) {
-                            _uploadRealPortfolioProject(ctx);
-                          } else {
-                            Navigator.of(ctx).pop();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('📸 Función de carga demostrativa registrada.'),
-                                backgroundColor: AppColors.workerAccent,
-                                behavior: SnackBarBehavior.floating,
-                              ),
-                            );
-                          }
-                        },
+                      : () => _uploadRealPortfolioProject(
+                            ctx,
+                            source: ImageSource.camera,
+                          ),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: _isUploading
+                      ? null
+                      : () => _uploadRealPortfolioProject(
+                            ctx,
+                            source: ImageSource.gallery,
+                          ),
+                  icon: const Icon(Icons.photo_library_outlined),
+                  label: const Text('Elegir de Galería'),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
                 ),
               ],
             ),

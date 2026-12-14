@@ -621,4 +621,98 @@ describe('FinanceService (Unit Tests)', () => {
       ).rejects.toThrow(BadRequestException);
     });
   });
+
+  describe('V2 topupSelfWallet', () => {
+    it('acredita DEPOSIT hasta S/ 500 por carga y S/ 2000 de saldo máximo', async () => {
+      mockConfigService.get.mockReturnValueOnce('');
+      mockPrisma.wallet.upsert.mockResolvedValueOnce(mockWallet);
+      mockPrisma.$queryRaw
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ balance: 150.0 }]);
+      mockPrisma.ledgerEntry.create.mockResolvedValueOnce({ id: 'dep-topup-1' });
+
+      const res = await service.topupSelfWallet('user-client-1', 100);
+
+      expect(res.success).toBe(true);
+      expect(res.newBalance).toBe(250);
+      expect(mockPrisma.ledgerEntry.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          walletId: mockWallet.id,
+          amount: 100,
+          type: 'DEPOSIT',
+        }),
+      });
+    });
+
+    it('rechaza carga > S/ 500 o si supera S/ 2000 de saldo', async () => {
+      mockConfigService.get.mockReturnValue('');
+      await expect(service.topupSelfWallet('user-client-1', 501)).rejects.toThrow(
+        BadRequestException,
+      );
+
+      mockPrisma.wallet.upsert.mockResolvedValueOnce(mockWallet);
+      mockPrisma.$queryRaw
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ balance: 1950.0 }]);
+      await expect(service.topupSelfWallet('user-client-1', 100)).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('rechaza si DISABLE_SELF_TOPUP=true', async () => {
+      mockConfigService.get.mockReturnValueOnce('true');
+      await expect(service.topupSelfWallet('user-client-1', 100)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+  });
+
+  describe('V3 withdrawFunds', () => {
+    it('registra asiento WITHDRAW negativo cuando alcanza el saldo', async () => {
+      mockPrisma.wallet.upsert.mockResolvedValueOnce(mockWallet);
+      mockPrisma.$queryRaw
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ balance: 120.0 }]);
+      mockPrisma.ledgerEntry.findFirst.mockResolvedValueOnce(null);
+      mockPrisma.ledgerEntry.create.mockResolvedValueOnce({ id: 'wd-1' });
+
+      const res = await service.withdrawFunds('user-worker-1', 50, '999888777', 'k1');
+
+      expect(res.success).toBe(true);
+      expect(res.message).toBe('Solicitud de retiro registrada');
+      expect(res.newBalance).toBe(70);
+      expect(mockPrisma.ledgerEntry.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          walletId: mockWallet.id,
+          amount: -50,
+          type: 'WITHDRAW',
+        }),
+      });
+    });
+
+    it('rechaza retiro mayor al saldo disponible', async () => {
+      mockPrisma.wallet.upsert.mockResolvedValueOnce(mockWallet);
+      mockPrisma.$queryRaw
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ balance: 30.0 }]);
+
+      await expect(
+        service.withdrawFunds('user-worker-1', 50, '999888777'),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockPrisma.ledgerEntry.create).not.toHaveBeenCalled();
+    });
+
+    it('es idempotente ante doble toque con la misma idempotencyKey', async () => {
+      mockPrisma.wallet.upsert.mockResolvedValueOnce(mockWallet);
+      mockPrisma.$queryRaw
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ balance: 70.0 }]);
+      mockPrisma.ledgerEntry.findFirst.mockResolvedValueOnce({ id: 'wd-1', type: 'WITHDRAW' });
+
+      const res = await service.withdrawFunds('user-worker-1', 50, '999888777', 'k1');
+
+      expect(res.idempotent).toBe(true);
+      expect(mockPrisma.ledgerEntry.create).not.toHaveBeenCalled();
+    });
+  });
 });

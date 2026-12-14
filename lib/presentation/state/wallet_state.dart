@@ -39,4 +39,40 @@ class WalletState extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  /// Carga saldo en la billetera del usuario autenticado y refresca el resumen real.
+  Future<double> topupWallet({
+    required String? token,
+    required double amount,
+  }) async {
+    if (token == null) {
+      throw Exception('Sesión expirada. Inicia sesión nuevamente.');
+    }
+    final newBalance = await _financeApi.topupWallet(
+      token: token,
+      amount: amount,
+    );
+    await fetchWallet(token: token);
+    return newBalance;
+  }
+
+  /// Registra una solicitud de retiro y refresca el resumen del Libro Mayor.
+  Future<double> withdrawWallet({
+    required String? token,
+    required double amount,
+    required String destination,
+    required String idempotencyKey,
+  }) async {
+    if (token == null) {
+      throw Exception('Sesión expirada. Inicia sesión nuevamente.');
+    }
+    final newBalance = await _financeApi.withdrawWallet(
+      token: token,
+      amount: amount,
+      destination: destination,
+      idempotencyKey: idempotencyKey,
+    );
+    await fetchWallet(token: token);
+    return newBalance;
+  }
 }
