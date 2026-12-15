@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
@@ -12,6 +13,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { EventsGateway } from '../events/events.gateway.js';
 import { JobStateMachine, JobStatus } from '../common/job-state-machine.js';
 import { FinanceService } from '../finance/finance.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { CreateJobDto } from './dto/create-job.dto.js';
 import { CreateBidDto } from './dto/create-bid.dto.js';
 import { CounterBidDto } from './dto/counter-bid.dto.js';
@@ -28,6 +30,7 @@ export class JobsService {
     private readonly prisma: PrismaService,
     private readonly eventsGateway?: EventsGateway,
     private readonly financeService?: FinanceService,
+    @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
 
   /**
@@ -518,6 +521,14 @@ export class JobsService {
       });
     }
 
+    await this.notificationsService?.createNotification({
+      userId: job.clientId,
+      type: 'NEW_BID',
+      title: 'Nueva oferta recibida',
+      body: `${workerProfile.user?.fullName || 'Un especialista'} ofertó S/ ${Number(newBid.amount).toFixed(0)} en "${job.title}".`,
+      jobRequestId: jobId,
+    });
+
     this.logger.log(`💼 Oferta de S/. ${dto.amount} creada en job ${jobId} por trabajador ${workerProfile.id}`);
     return newBid;
   }
@@ -639,6 +650,16 @@ export class JobsService {
       });
     }
 
+    if (bid.worker?.userId) {
+      await this.notificationsService?.createNotification({
+        userId: bid.worker.userId,
+        type: 'COUNTER_OFFER',
+        title: 'Nueva contraoferta del cliente',
+        body: `El cliente propuso S/ ${dto.counterAmount.toFixed(0)} para "${bid.jobRequest.title}".`,
+        jobRequestId: jobId,
+      });
+    }
+
     return updatedBid;
   }
 
@@ -684,6 +705,14 @@ export class JobsService {
         timestamp: new Date().toISOString(),
       });
     }
+
+    await this.notificationsService?.createNotification({
+      userId: bid.jobRequest.clientId,
+      type: 'COUNTER_OFFER_ACCEPTED',
+      title: 'Contraoferta aceptada',
+      body: `El técnico aceptó tu contraoferta de S/ ${expectedAmount.toFixed(0)} en "${bid.jobRequest.title}".`,
+      jobRequestId: jobId,
+    });
 
     return this.prisma.bid.findUnique({ where: { id: bidId } });
   }
@@ -865,6 +894,16 @@ export class JobsService {
         agreedAmount: agreedPrice,
         acceptedBy: userId,
         timestamp: new Date().toISOString(),
+      });
+    }
+
+    if (!alreadyAccepted && updatedJob.worker?.userId) {
+      await this.notificationsService?.createNotification({
+        userId: updatedJob.worker.userId,
+        type: 'BID_ACCEPTED',
+        title: '¡Oferta aceptada!',
+        body: `Tu oferta de S/ ${agreedPrice.toFixed(0)} fue aceptada en "${updatedJob.title}".`,
+        jobRequestId: jobId,
       });
     }
 
@@ -1178,6 +1217,30 @@ export class JobsService {
         updatedBy: userId,
         timestamp: new Date().toISOString(),
       });
+    }
+
+    const phaseLabels: Partial<Record<JobStatus, string>> = {
+      [JobStatus.EN_CAMINO]: 'Técnico en camino',
+      [JobStatus.EN_SITIO]: 'Técnico en sitio',
+      [JobStatus.EN_EJECUCION]: 'Trabajo en ejecución',
+      [JobStatus.POR_CONFIRMAR]: 'Trabajo listo para confirmar',
+      [JobStatus.COMPLETADA]: 'Servicio completado',
+    };
+    const phaseTitle = phaseLabels[dto.phase as JobStatus];
+    if (phaseTitle) {
+      const targetUserId =
+        dto.phase === JobStatus.COMPLETADA && userId === updatedJob.clientId
+          ? updatedJob.worker?.userId
+          : updatedJob.clientId;
+      if (targetUserId) {
+        await this.notificationsService?.createNotification({
+          userId: targetUserId,
+          type: 'JOB_PHASE',
+          title: phaseTitle,
+          body: `La chamba "${updatedJob.title}" pasó a ${phaseTitle.toLowerCase()}.`,
+          jobRequestId: jobId,
+        });
+      }
     }
 
     this.logger.log(`🔄 Chamba ${jobId} avanzó a fase ${dto.phase} por usuario ${userId}`);
@@ -1576,6 +1639,16 @@ export class JobsService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
+
+    await this.notificationsService?.createNotification({
+      userId: toUserId,
+      type: 'RATING_RECEIVED',
+      title: `Recibiste ${dto.stars}★`,
+      body: dto.comment?.trim()
+        ? `Te calificaron en "${job.title}": "${dto.comment.trim()}"`
+        : `Te calificaron con ${dto.stars} estrellas en "${job.title}".`,
+      jobRequestId: jobId,
+    });
 
     if (this.eventsGateway?.server) {
       const room = `job:${jobId}`;

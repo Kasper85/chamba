@@ -23,6 +23,7 @@ class EventsSocketService {
   final _disputeResolvedController = StreamController<Map<String, dynamic>>.broadcast();
   final _bidWithdrawnController = StreamController<Map<String, dynamic>>.broadcast();
   final _counterAcceptedController = StreamController<Map<String, dynamic>>.broadcast();
+  final _notificationCreatedController = StreamController<Map<String, dynamic>>.broadcast();
   final Set<String> _activeJobRooms = <String>{};
 
   EventsSocketService({required this.apiClient});
@@ -43,6 +44,7 @@ class EventsSocketService {
   Stream<Map<String, dynamic>> get onDisputeResolved => _disputeResolvedController.stream;
   Stream<Map<String, dynamic>> get onBidWithdrawn => _bidWithdrawnController.stream;
   Stream<Map<String, dynamic>> get onCounterOfferAccepted => _counterAcceptedController.stream;
+  Stream<Map<String, dynamic>> get onNotificationCreated => _notificationCreatedController.stream;
 
   /// Convierte la URL HTTP/HTTPS de la API en una URL WebSocket (`ws://` / `wss://`).
   static String resolveSocketUrl(String baseUrl) {
@@ -186,6 +188,12 @@ class EventsSocketService {
     _socket!.on('bidWithdrawn', (data) {
       if (data is Map) {
         _bidWithdrawnController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
+    _socket!.on('notificationCreated', (data) {
+      if (data is Map) {
+        _notificationCreatedController.add(Map<String, dynamic>.from(data));
       }
     });
 

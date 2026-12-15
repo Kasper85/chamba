@@ -456,4 +456,9 @@ export class EventsGateway
       isOnline,
     };
   }
+
+  emitNotificationCreated(userId: string, notification: unknown) {
+    if (!this.server || !userId) return;
+    this.server.to(`user:${userId}`).emit('notificationCreated', notification);
+  }
 }

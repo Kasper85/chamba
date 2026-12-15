@@ -5,11 +5,13 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EventsGateway } from '../events/events.gateway.js';
 import { FinanceService } from '../finance/finance.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { JobStateMachine, JobStatus } from '../common/job-state-machine.js';
 import { OpenDisputeDto } from './dto/open-dispute.dto.js';
 import { ResolveDisputeDto, DisputeVerdict } from './dto/resolve-dispute.dto.js';
@@ -23,6 +25,7 @@ export class DisputesService {
     private readonly prisma: PrismaService,
     private readonly financeService: FinanceService,
     private readonly eventsGateway?: EventsGateway,
+    @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
 
   /**
@@ -119,6 +122,18 @@ export class DisputesService {
         openedBy: userId,
         reason: dto.reason,
         timestamp: new Date().toISOString(),
+      });
+    }
+
+    const otherPartyId = isClient ? workerUserId : job.clientId;
+    if (otherPartyId) {
+      await this.notificationsService?.createNotification({
+        userId: otherPartyId,
+        type: 'DISPUTE_OPENED',
+        title: 'Se abrió una disputa',
+        body: `Hay una disputa en "${job.title}". Los fondos quedan en custodia hasta que Soporte resuelva.`,
+        jobRequestId: jobId,
+        disputeId: dispute.id,
       });
     }
 
@@ -381,6 +396,20 @@ export class DisputesService {
         resolvedBy: supportUserId,
         notes: dto.notes,
         timestamp: new Date().toISOString(),
+      });
+    }
+
+    const notifyIds = [job.clientId, job.worker?.userId].filter(
+      (id): id is string => Boolean(id),
+    );
+    for (const targetId of notifyIds) {
+      await this.notificationsService?.createNotification({
+        userId: targetId,
+        type: 'DISPUTE_RESOLVED',
+        title: 'Disputa resuelta por Soporte',
+        body: `Se resolvió la disputa en "${job.title}" (${dto.verdict}).`,
+        jobRequestId: job.id,
+        disputeId,
       });
     }
 

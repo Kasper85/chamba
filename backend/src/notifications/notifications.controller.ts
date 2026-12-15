@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
@@ -17,12 +17,33 @@ class RegisterDeviceTokenDto {
   platform?: string;
 }
 
-@ApiTags('Notifications (FCM Push)')
+@ApiTags('Notifications')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @Controller('notifications')
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'Listar notificaciones del usuario autenticado' })
+  listMyNotifications(@CurrentUser() user: { id: string }) {
+    return this.notificationsService.listMyNotifications(user.id);
+  }
+
+  @Post('read-all')
+  @ApiOperation({ summary: 'Marcar todas las notificaciones del usuario como leídas' })
+  markAllAsRead(@CurrentUser() user: { id: string }) {
+    return this.notificationsService.markAllAsRead(user.id);
+  }
+
+  @Patch(':id/read')
+  @ApiOperation({ summary: 'Marcar una notificación propia como leída' })
+  markAsRead(
+    @CurrentUser() user: { id: string },
+    @Param('id') id: string,
+  ) {
+    return this.notificationsService.markAsRead(user.id, id);
+  }
 
   @Post('device-token')
   @ApiOperation({ summary: 'Registrar token FCM del dispositivo para notificaciones push' })

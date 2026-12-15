@@ -87,6 +87,7 @@ model User {
   savedAddresses      SavedAddress[]
   savedPaymentMethods SavedPaymentMethod[]
   deviceTokens        DeviceToken[]
+  notifications       Notification[]
 
   @@map("users")
 }
@@ -379,4 +380,22 @@ model OtpCode {
 
   @@index([email, purpose])
   @@map("otp_codes")
+}
+
+model Notification {
+  id           String    @id @default(uuid())
+  userId       String    @map("user_id")
+  type         String
+  title        String
+  body         String
+  jobRequestId String?   @map("job_request_id")
+  disputeId    String?   @map("dispute_id")
+  isRead       Boolean   @default(false) @map("is_read")
+  readAt       DateTime? @map("read_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("notifications")
 }

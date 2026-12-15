@@ -14,6 +14,7 @@ class ChatState extends ChangeNotifier {
   final bool _useMockData;
   late final List<ChatMessage> _chatMessages;
   final List<AppNotification> _notifications = [];
+  final Set<String> _shownSystemNotificationIds = <String>{};
 
   ChatState({
     this._chatApi,
@@ -51,14 +52,50 @@ class ChatState extends ChangeNotifier {
   int get unreadNotificationsCount =>
       _notifications.where((n) => !n.isRead).length;
 
+  void setNotifications(List<AppNotification> items) {
+    final seenIds = <String>{};
+    final deduped = <AppNotification>[];
+    for (final item in items) {
+      if (item.id.isNotEmpty && !seenIds.add(item.id)) continue;
+      deduped.add(item);
+      if (item.id.isNotEmpty) {
+        _shownSystemNotificationIds.add(item.id);
+      }
+    }
+    deduped.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    _notifications
+      ..clear()
+      ..addAll(deduped);
+    notifyListeners();
+  }
+
+  void clearNotifications() {
+    _notifications.clear();
+    _shownSystemNotificationIds.clear();
+    notifyListeners();
+  }
+
   void addNotification(AppNotification notification) {
+    final existingIdx = notification.id.isNotEmpty
+        ? _notifications.indexWhere((n) => n.id == notification.id)
+        : -1;
+    if (existingIdx >= 0) {
+      _notifications[existingIdx] = notification;
+      notifyListeners();
+      return;
+    }
+
     _notifications.insert(0, notification);
     notifyListeners();
 
-    LocalNotificationService.instance.show(
-      title: notification.title,
-      body: notification.body,
-    );
+    final shouldShowSystemAlert = notification.id.isEmpty ||
+        _shownSystemNotificationIds.add(notification.id);
+    if (shouldShowSystemAlert && !notification.isRead) {
+      LocalNotificationService.instance.show(
+        title: notification.title,
+        body: notification.body,
+      );
+    }
 
     try {
       final messenger = ChambaApp.messengerKey.currentState;

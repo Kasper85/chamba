@@ -4,8 +4,10 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/chamba_button.dart';
 import '../../data/models/job_request.dart';
 import '../state/app_state.dart';
+import 'dispute_detail_screen.dart';
 import 'job_tracking_screen.dart';
 import 'received_bids_screen.dart';
+import 'worker_profile_screen.dart';
 
 class NotificationsSheet extends StatelessWidget {
   final AppState appState;
@@ -109,24 +111,47 @@ class NotificationsSheet extends StatelessWidget {
                       return ListTile(
                         onTap: () {
                           appState.markNotificationAsRead(item.id);
-                          if (item.relatedJobId != null) {
-                            final job = appState.jobs.firstWhere(
-                              (j) => j.id == item.relatedJobId,
-                              orElse: () => appState.jobs.first,
+                          Navigator.of(context).pop();
+                          if (item.type == 'RATING_RECEIVED') {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => WorkerProfileScreen(appState: appState),
+                              ),
                             );
-                            Navigator.of(context).pop();
-                            if (job.status == JobStatus.onTheWay ||
-                                job.status == JobStatus.inProgress ||
-                                job.status == JobStatus.completed) {
+                            return;
+                          }
+                          if (item.relatedJobId != null) {
+                            final job = appState.jobs
+                                .where((j) => j.id == item.relatedJobId)
+                                .firstOrNull;
+                            if (job == null) return;
+                            if (item.disputeId != null ||
+                                job.status == JobStatus.inDispute) {
                               Navigator.of(context).push(
                                 MaterialPageRoute(
-                                  builder: (_) => JobTrackingScreen(appState: appState, job: job),
+                                  builder: (_) => DisputeDetailScreen(
+                                    appState: appState,
+                                    job: job,
+                                  ),
+                                ),
+                              );
+                            } else if (job.status == JobStatus.searching ||
+                                job.status == JobStatus.negotiating) {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => ReceivedBidsScreen(
+                                    appState: appState,
+                                    job: job,
+                                  ),
                                 ),
                               );
                             } else {
                               Navigator.of(context).push(
                                 MaterialPageRoute(
-                                  builder: (_) => ReceivedBidsScreen(appState: appState, job: job),
+                                  builder: (_) => JobTrackingScreen(
+                                    appState: appState,
+                                    job: job,
+                                  ),
                                 ),
                               );
                             }

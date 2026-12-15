@@ -19,6 +19,7 @@ import '../../data/services/finance_api_service.dart';
 import '../../data/services/jobs_api_service.dart';
 import '../../data/services/local_cache_service.dart';
 import '../../data/services/location_api_service.dart';
+import '../../data/services/notifications_api_service.dart';
 import '../../data/services/profile_api_service.dart';
 import '../../data/services/session_storage.dart';
 import '../../data/services/storage_api_service.dart';
@@ -38,6 +39,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   final LocalCacheService _localCache;
   late final ChatApiService _chatApi;
   late final ProfileApiService _profileApi;
+  late final NotificationsApiService _notificationsApi;
   final Map<String, Map<String, double>> _liveWorkerLocations = {};
   bool _hasConnectedSocketOnce = false;
   bool _lastKnownSocketConnected = false;
@@ -80,6 +82,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         disputesApi ?? DisputesApiService(apiClient: _apiClient);
     _chatApi = chatApi ?? ChatApiService(apiClient: _apiClient);
     _profileApi = profileApi ?? ProfileApiService(apiClient: _apiClient);
+    _notificationsApi = NotificationsApiService(apiClient: _apiClient);
 
     // Si se inyecta explícitamente un ApiClient o JobsApiService en tests sin flag,
     // respetamos AppConfig.useMockData salvo que se indique lo contrario.
@@ -116,25 +119,25 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _eventsSocket.onNewBidReceived.listen(
       (data) => jobsState.handleIncomingBid(
         data,
-        onNotification: chatState.addNotification,
+        onNotification: _localNotificationSink,
       ),
     );
     _eventsSocket.onCounterOfferReceived.listen(
       (data) => jobsState.handleIncomingCounterOffer(
         data,
-        onNotification: chatState.addNotification,
+        onNotification: _localNotificationSink,
       ),
     );
     _eventsSocket.onBidAccepted.listen(
       (data) => jobsState.handleIncomingBidAccepted(
         data,
-        onNotification: chatState.addNotification,
+        onNotification: _localNotificationSink,
       ),
     );
     _eventsSocket.onNewJobAvailable.listen(
       (data) => jobsState.handleIncomingNewJob(
         data,
-        onNotification: chatState.addNotification,
+        onNotification: _localNotificationSink,
       ),
     );
     _eventsSocket.onChatMessageReceived.listen((data) {
@@ -178,6 +181,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _eventsSocket.onBidWithdrawn.listen(jobsState.handleIncomingBidWithdrawn);
     _eventsSocket.onCounterOfferAccepted
         .listen(jobsState.handleIncomingCounterOfferAccepted);
+    _eventsSocket.onNotificationCreated.listen((data) {
+      final notif = AppNotification.fromJson(data);
+      if (notif.id.isNotEmpty) {
+        chatState.addNotification(notif);
+      }
+    });
     _eventsSocket.onConnectionChange.listen((connected) {
       if (connected && !_lastKnownSocketConnected && _hasConnectedSocketOnce) {
         refreshJobsOnResume();
@@ -203,6 +212,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       token: authState.authToken,
       silent: true,
     );
+    await fetchNotifications();
   }
 
   @override
@@ -408,11 +418,34 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> setSession(UserAccount user, String token) =>
-      authState.setSession(user, token);
+  void Function(AppNotification) get _localNotificationSink =>
+      authState.useMockData ? chatState.addNotification : (_) {};
+
+  Future<void> fetchNotifications() async {
+    final token = authState.authToken;
+    if (authState.useMockData || token == null) return;
+    try {
+      final items = await _notificationsApi.getMyNotifications(token);
+      chatState.setNotifications(items);
+    } catch (_) {}
+  }
+
+  Future<void> setSession(UserAccount user, String token) async {
+    await authState.setSession(user, token);
+    await fetchNotifications();
+  }
+
   Future<void> updateUser(UserAccount user) => authState.updateUser(user);
-  Future<void> logout() => authState.logout();
-  Future<void> deleteAccount() => authState.deleteAccount();
+
+  Future<void> logout() async {
+    chatState.clearNotifications();
+    await authState.logout();
+  }
+
+  Future<void> deleteAccount() async {
+    chatState.clearNotifications();
+    await authState.deleteAccount();
+  }
   Future<void> updateProfileData({
     required String fullName,
     required String phone,
@@ -434,7 +467,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         newPassword: newPassword,
       );
 
-  Future<bool> restoreSession() => authState.restoreSession();
+  Future<bool> restoreSession() async {
+    final ok = await authState.restoreSession();
+    if (ok) {
+      await fetchNotifications();
+    }
+    return ok;
+  }
   Future<void> refreshUserProfile() => authState.refreshUserProfile();
   void switchRole(UserRole role) => authState.switchRole(role);
   void toggleUserRole() => authState.toggleUserRole();
@@ -601,7 +640,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         clientId: authState.currentUser?.id ?? 'client-1',
         clientName: authState.clientName,
         token: authState.authToken,
-        onNotification: chatState.addNotification,
+        onNotification: _localNotificationSink,
         latitude: latitude,
         longitude: longitude,
         reference: reference,
@@ -636,7 +675,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         clientId: authState.currentUser?.id ?? 'client-1',
         clientName: authState.clientName,
         token: authState.authToken,
-        onNotification: chatState.addNotification,
+        onNotification: _localNotificationSink,
         latitude: latitude,
         longitude: longitude,
         reference: reference,
@@ -648,7 +687,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       jobsState.verifySecurityPin(
         jobId,
         enteredPin,
-        onNotification: chatState.addNotification,
+        onNotification: _localNotificationSink,
       );
 
   Future<bool> advanceJobPhase({
@@ -674,7 +713,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       jobsState.depositEscrow(
         jobId: jobId,
         paymentMethod: paymentMethod,
-        onNotification: chatState.addNotification,
+        onNotification: _localNotificationSink,
       );
 
   void uploadBeforeEvidence({
@@ -684,7 +723,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       jobsState.uploadBeforeEvidence(
         jobId: jobId,
         tag: tag,
-        onNotification: chatState.addNotification,
+        onNotification: _localNotificationSink,
       );
 
   void uploadAfterEvidence({
@@ -694,12 +733,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       jobsState.uploadAfterEvidence(
         jobId: jobId,
         tag: tag,
-        onNotification: chatState.addNotification,
+        onNotification: _localNotificationSink,
       );
 
   void releaseEscrow(String jobId) => jobsState.releaseEscrow(
         jobId,
-        onNotification: chatState.addNotification,
+        onNotification: _localNotificationSink,
       );
 
   Future<bool> cancelJob(
@@ -710,7 +749,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       jobsState.cancelJob(
         jobId,
         token: authState.authToken,
-        onNotification: chatState.addNotification,
+        onNotification: _localNotificationSink,
         reason: reason,
         isWorkerDelay: isWorkerDelay,
       );
@@ -785,7 +824,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         senderId: authState.currentUser?.id ?? 'client-1',
         senderName: authState.clientName,
         onChatMessage: chatState.addMessage,
-        onNotification: chatState.addNotification,
+        onNotification: _localNotificationSink,
       );
 
   void rejectBid({
@@ -825,12 +864,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   void confirmArrival(String jobId) => jobsState.confirmArrival(
         jobId,
-        onNotification: chatState.addNotification,
+        onNotification: _localNotificationSink,
       );
 
   void completeJob(String jobId) => jobsState.completeJob(
         jobId,
-        onNotification: chatState.addNotification,
+        onNotification: _localNotificationSink,
       );
 
   void registerPayment({
@@ -840,7 +879,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       jobsState.registerPayment(
         jobId: jobId,
         paymentMethod: paymentMethod,
-        onNotification: chatState.addNotification,
+        onNotification: _localNotificationSink,
       );
 
   void rateJob({
@@ -951,7 +990,23 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
-  void markAllNotificationsAsRead() => chatState.markAllNotificationsAsRead();
-  void markNotificationAsRead(String id) =>
-      chatState.markNotificationAsRead(id);
+  Future<void> markAllNotificationsAsRead() async {
+    chatState.markAllNotificationsAsRead();
+    final token = authState.authToken;
+    if (!authState.useMockData && token != null) {
+      try {
+        await _notificationsApi.markAllAsRead(token);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> markNotificationAsRead(String id) async {
+    chatState.markNotificationAsRead(id);
+    final token = authState.authToken;
+    if (!authState.useMockData && token != null && !id.startsWith('notif-')) {
+      try {
+        await _notificationsApi.markAsRead(token, id);
+      } catch (_) {}
+    }
+  }
 }

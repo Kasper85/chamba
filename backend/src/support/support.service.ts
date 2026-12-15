@@ -1,11 +1,15 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { TicketStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { CreateTicketDto } from './dto/create-ticket.dto.js';
 
 @Injectable()
 export class SupportService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly notificationsService?: NotificationsService,
+  ) {}
 
   async createTicket(userId: string, dto: CreateTicketDto) {
     if (dto.jobRequestId) {
@@ -69,7 +73,7 @@ export class SupportService {
       throw new NotFoundException('Ticket de soporte no encontrado');
     }
 
-    return this.prisma.supportTicket.update({
+    const updated = await this.prisma.supportTicket.update({
       where: { id: ticketId },
       data: { status },
       include: {
@@ -81,6 +85,16 @@ export class SupportService {
         },
       },
     });
+
+    await this.notificationsService?.createNotification({
+      userId: updated.userId,
+      type: 'SUPPORT_TICKET_UPDATED',
+      title: 'Actualización de ticket de soporte',
+      body: `Tu ticket "${updated.subject}" pasó a estado ${status}.`,
+      jobRequestId: updated.jobRequestId,
+    });
+
+    return updated;
   }
 
   async getAllDisputes() {
