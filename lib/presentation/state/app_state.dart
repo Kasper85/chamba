@@ -549,6 +549,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         silent: silent,
       );
 
+  Future<JobRequest?> fetchJobById(String jobId) => jobsState.fetchJobById(
+        jobId,
+        token: authState.authToken,
+      );
+
   Future<String> uploadVoiceNote({
     required Uint8List audioBytes,
     required String filename,

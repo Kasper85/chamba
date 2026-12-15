@@ -1,11 +1,33 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { StorageService } from '../storage/storage.service.js';
 import { UpsertWorkerProfileDto } from './dto/upsert-worker-profile.dto.js';
 import { CreatePortfolioItemDto } from './dto/portfolio-item.dto.js';
 
 @Injectable()
 export class WorkerProfileService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Optional() private readonly storageService?: StorageService,
+  ) {}
+
+  private async signMediaUrl(url: string | null | undefined): Promise<string | null> {
+    if (!url) return null;
+    if (!this.storageService) return url;
+    return this.storageService.createPresignedReadUrl(url);
+  }
+
+  private async signPortfolioItems<T extends { beforeImageUrl: string; afterImageUrl: string }>(
+    items: T[],
+  ): Promise<T[]> {
+    return Promise.all(
+      items.map(async (item) => ({
+        ...item,
+        beforeImageUrl: (await this.signMediaUrl(item.beforeImageUrl)) ?? item.beforeImageUrl,
+        afterImageUrl: (await this.signMediaUrl(item.afterImageUrl)) ?? item.afterImageUrl,
+      })),
+    );
+  }
 
   async findMyProfile(userId: string) {
     const profile = await this.prisma.workerProfile.findUnique({
@@ -91,14 +113,15 @@ export class WorkerProfileService {
     });
     if (!profile) return [];
 
-    return this.prisma.portfolioItem.findMany({
+    const items = await this.prisma.portfolioItem.findMany({
       where: { workerProfileId: profile.id },
       orderBy: { createdAt: 'desc' },
     });
+    return this.signPortfolioItems(items);
   }
 
   async getPortfolioByWorkerId(workerProfileId: string) {
-    return this.prisma.portfolioItem.findMany({
+    const items = await this.prisma.portfolioItem.findMany({
       where: {
         OR: [
           { workerProfileId },
@@ -107,6 +130,7 @@ export class WorkerProfileService {
       },
       orderBy: { createdAt: 'desc' },
     });
+    return this.signPortfolioItems(items);
   }
 
   async addPortfolioItem(userId: string, dto: CreatePortfolioItemDto) {
@@ -120,7 +144,7 @@ export class WorkerProfileService {
       },
     });
 
-    return this.prisma.portfolioItem.create({
+    const created = await this.prisma.portfolioItem.create({
       data: {
         workerProfileId: profile.id,
         title: dto.title.trim(),
@@ -130,6 +154,8 @@ export class WorkerProfileService {
         category: dto.category?.trim(),
       },
     });
+    const [signed] = await this.signPortfolioItems([created]);
+    return signed;
   }
 
   async removePortfolioItem(userId: string, itemId: string) {

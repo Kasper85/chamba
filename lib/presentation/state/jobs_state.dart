@@ -148,6 +148,25 @@ class JobsState extends ChangeNotifier {
     }
   }
 
+  Future<JobRequest?> fetchJobById(
+    String jobId, {
+    required String? token,
+  }) async {
+    try {
+      final remoteJob = await _jobsApi.getJobById(jobId, token: token);
+      final idx = _jobs.indexWhere((j) => j.id == remoteJob.id);
+      if (idx >= 0) {
+        _jobs[idx] = remoteJob;
+      } else {
+        _jobs.insert(0, remoteJob);
+      }
+      notifyListeners();
+      return remoteJob;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<String> uploadVoiceNote({
     required Uint8List audioBytes,
     required String filename,

@@ -1781,4 +1781,190 @@ describe('JobsService (Unit Tests)', () => {
       });
     });
   });
+
+  describe('URLs firmadas de lectura (C3)', () => {
+    let signedJobsService: JobsService;
+    const mockStorageService = {
+      createPresignedReadUrl: vi.fn(async (urlOrKey: string | null | undefined) => {
+        if (!urlOrKey || !urlOrKey.trim()) return null;
+        const clean = urlOrKey.replace(/^https?:\/\/[^/]+\//, '');
+        return `https://signed.r2.test/${clean}?X-Amz-Signature=sig123&X-Amz-Expires=3600`;
+      }),
+    };
+
+    beforeEach(async () => {
+      const { StorageService } = await import('../storage/storage.service.js');
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [
+          JobsService,
+          { provide: PrismaService, useValue: mockPrismaService },
+          { provide: EventsGateway, useValue: mockEventsGateway },
+          { provide: FinanceService, useValue: mockFinanceService },
+          { provide: StorageService, useValue: mockStorageService },
+        ],
+      }).compile();
+      signedJobsService = module.get<JobsService>(JobsService);
+      mockStorageService.createPresignedReadUrl.mockClear();
+      mockEventsGateway.server.emit.mockClear();
+    });
+
+    it('findAll firma fotos y notas de voz para el cliente, pero las oculta a un tercero', async () => {
+      const storedBefore = 'https://acc.r2.cloudflarestorage.com/chamba-uploads/evidence/before.jpg';
+      const storedVoiceOther = 'https://acc.r2.cloudflarestorage.com/chamba-uploads/audio/other.m4a';
+      const storedVoiceMine = 'https://acc.r2.cloudflarestorage.com/chamba-uploads/audio/mine.m4a';
+
+      mockPrismaService.jobRequest.findMany.mockResolvedValueOnce([
+        {
+          id: 'job-c3-1',
+          clientId: 'client-1',
+          workerId: null,
+          status: JobStatus.NEGOCIANDO,
+          beforePhotoUrl: storedBefore,
+          afterPhotoUrl: null,
+          client: { id: 'client-1', fullName: 'Ana', district: 'Miraflores' },
+          bids: [
+            {
+              id: 'bid-other',
+              workerId: 'wp-other',
+              voiceNoteUrl: storedVoiceOther,
+              worker: { id: 'wp-other', user: { id: 'worker-other', fullName: 'Pedro' } },
+            },
+            {
+              id: 'bid-mine',
+              workerId: 'wp-mine',
+              voiceNoteUrl: storedVoiceMine,
+              worker: { id: 'wp-mine', user: { id: 'worker-mine', fullName: 'Luis' } },
+            },
+          ],
+        },
+      ]);
+
+      const clientRes = await signedJobsService.findAll('client-1', { role: 'client' });
+      expect(clientRes[0].beforePhotoUrl).not.toBe(storedBefore);
+      expect(clientRes[0].beforePhotoUrl).toContain('X-Amz-Signature=');
+      expect(clientRes[0].bids[0].voiceNoteUrl).toContain('X-Amz-Signature=');
+
+      mockPrismaService.workerProfile.findUnique.mockResolvedValueOnce({ id: 'wp-mine', userId: 'worker-mine' });
+      mockPrismaService.jobRequest.findMany.mockResolvedValueOnce([
+        {
+          id: 'job-c3-1',
+          clientId: 'client-1',
+          workerId: null,
+          status: JobStatus.NEGOCIANDO,
+          beforePhotoUrl: storedBefore,
+          afterPhotoUrl: null,
+          client: { id: 'client-1', fullName: 'Ana', district: 'Miraflores' },
+          bids: [
+            {
+              id: 'bid-other',
+              workerId: 'wp-other',
+              voiceNoteUrl: storedVoiceOther,
+              worker: { id: 'wp-other', user: { id: 'worker-other', fullName: 'Pedro' } },
+            },
+            {
+              id: 'bid-mine',
+              workerId: 'wp-mine',
+              voiceNoteUrl: storedVoiceMine,
+              worker: { id: 'wp-mine', user: { id: 'worker-mine', fullName: 'Luis' } },
+            },
+          ],
+        },
+      ]);
+
+      const thirdPartyRes = await signedJobsService.findAll('worker-mine', { role: 'worker' });
+      expect(thirdPartyRes[0].beforePhotoUrl).toBeNull();
+      expect(thirdPartyRes[0].bids[0].voiceNoteUrl).toBeNull();
+      expect(thirdPartyRes[0].bids[1].voiceNoteUrl).toContain('X-Amz-Signature=');
+    });
+
+    it('findOne firma fotos para las partes y las oculta a un tercero en BUSCANDO', async () => {
+      const storedBefore = 'https://pub-old.r2.dev/evidence/old-before.jpg';
+      mockPrismaService.jobRequest.findUnique.mockResolvedValue({
+        id: 'job-c3-2',
+        clientId: 'client-1',
+        workerId: null,
+        status: JobStatus.BUSCANDO,
+        beforePhotoUrl: storedBefore,
+        afterPhotoUrl: null,
+        client: { id: 'client-1', fullName: 'Ana', district: 'Surco', address: 'Av. 1', phone: '999', email: 'a@b.pe' },
+        worker: null,
+        bids: [],
+      });
+
+      const clientRes = await signedJobsService.findOne('job-c3-2', { id: 'client-1', role: 'CLIENT' });
+      expect(clientRes.beforePhotoUrl).not.toBe(storedBefore);
+      expect(clientRes.beforePhotoUrl).toContain('X-Amz-Signature=');
+
+      const outsiderRes = await signedJobsService.findOne('job-c3-2', { id: 'stranger-1', role: 'WORKER' });
+      expect(outsiderRes.beforePhotoUrl).toBeNull();
+    });
+
+    it('updatePhase guarda la URL original en BD pero devuelve y emite por socket URLs firmadas', async () => {
+      const rawBefore = 'https://acc.r2.cloudflarestorage.com/chamba-uploads/evidence/before-phase.jpg';
+      mockPrismaService.jobRequest.findUnique.mockResolvedValueOnce({
+        id: 'job-c3-3',
+        clientId: 'client-1',
+        workerId: 'wp-1',
+        status: JobStatus.EN_SITIO,
+        isPinVerified: true,
+        securityPin: '1234',
+        worker: { id: 'wp-1', userId: 'worker-1' },
+        client: { id: 'client-1' },
+        bids: [],
+      });
+      mockPrismaService.jobRequest.update.mockResolvedValueOnce({
+        id: 'job-c3-3',
+        clientId: 'client-1',
+        workerId: 'wp-1',
+        status: JobStatus.EN_EJECUCION,
+        isPinVerified: true,
+        beforePhotoUrl: rawBefore,
+        afterPhotoUrl: null,
+        bids: [],
+        worker: { id: 'wp-1', userId: 'worker-1' },
+        client: { id: 'client-1' },
+      });
+
+      const res = await signedJobsService.updatePhase('worker-1', 'job-c3-3', {
+        phase: JobStatus.EN_EJECUCION,
+        photoBefore: rawBefore,
+      });
+
+      expect(mockPrismaService.jobRequest.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ beforePhotoUrl: rawBefore }),
+        }),
+      );
+      expect(res.beforePhotoUrl).toContain('X-Amz-Signature=');
+      expect(mockEventsGateway.server.emit).toHaveBeenCalledWith(
+        'jobPhaseUpdated',
+        expect.objectContaining({
+          beforePhotoUrl: expect.stringContaining('X-Amz-Signature='),
+        }),
+      );
+    });
+
+    it('getJobReceipt devuelve beforePhotoUrl y afterPhotoUrl firmadas', async () => {
+      mockPrismaService.jobRequest.findUnique.mockResolvedValueOnce({
+        id: 'job-c3-4',
+        clientId: 'client-1',
+        workerId: 'wp-1',
+        title: 'Gasfitería',
+        category: 'Gasfitería',
+        budget: 100,
+        district: 'Lince',
+        beforePhotoUrl: 'evidence/b.jpg',
+        afterPhotoUrl: 'evidence/a.jpg',
+        confirmedAt: new Date(),
+        updatedAt: new Date(),
+        client: { id: 'client-1', fullName: 'Ana' },
+        worker: { id: 'wp-1', user: { id: 'worker-1', fullName: 'Luis' } },
+      });
+      mockPrismaService.rating.findMany.mockResolvedValueOnce([]);
+
+      const receipt = await signedJobsService.getJobReceipt('job-c3-4', { id: 'client-1', role: 'CLIENT' });
+      expect(receipt.beforePhotoUrl).toContain('X-Amz-Signature=');
+      expect(receipt.afterPhotoUrl).toContain('X-Amz-Signature=');
+    });
+  });
 });

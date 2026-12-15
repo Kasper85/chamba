@@ -44,6 +44,14 @@ class _ClientJobTrackingViewState extends State<ClientJobTrackingView> {
     _job = widget.job;
     widget.appState.joinJobRoom(_job.id);
     widget.appState.addListener(_onStateChange);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshJob());
+  }
+
+  Future<void> _refreshJob() async {
+    final refreshed = await widget.appState.fetchJobById(_job.id);
+    if (mounted && refreshed != null) {
+      setState(() => _job = refreshed);
+    }
   }
 
   void _onStateChange() {
@@ -254,8 +262,11 @@ class _ClientJobTrackingViewState extends State<ClientJobTrackingView> {
           const SizedBox(width: 8),
         ],
       ),
-      body: SingleChildScrollView(
-        child: Column(
+      body: RefreshIndicator(
+        onRefresh: _refreshJob,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Mapa interactivo con posición del técnico
@@ -408,6 +419,7 @@ class _ClientJobTrackingViewState extends State<ClientJobTrackingView> {
             ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -1011,6 +1023,7 @@ class _ClientJobTrackingViewState extends State<ClientJobTrackingView> {
                     url: tag,
                     height: 90,
                     fallbackLabel: 'Foto registrada',
+                    onRetry: _refreshJob,
                   )
                 : Center(
                     child: Padding(

@@ -1,6 +1,6 @@
 import { Injectable, InternalServerErrorException, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'node:crypto';
 import { UploadUrlQueryDto } from './dto/upload-url-query.dto.js';
@@ -128,6 +128,76 @@ export class StorageService {
       throw new InternalServerErrorException(
         'No se pudo generar la URL de subida segura. Intenta nuevamente.',
       );
+    }
+  }
+
+  /**
+   * Extrae la clave del objeto en R2/S3 a partir de una clave relativa o una URL guardada
+   * (remueve el prefijo R2_PUBLIC_URL o `/<bucket>/`).
+   */
+  extractFileKey(urlOrKey: string | null | undefined): string | null {
+    const trimmed = urlOrKey?.trim();
+    if (!trimmed) {
+      return null;
+    }
+
+    if (this.publicUrlBase) {
+      const base = this.publicUrlBase.replace(/\/+$/, '');
+      if (trimmed.startsWith(`${base}/`)) {
+        const key = trimmed.slice(base.length + 1).replace(/^\/+/, '');
+        return key || null;
+      }
+    }
+
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      try {
+        const parsed = new URL(trimmed);
+        let pathname = parsed.pathname.replace(/^\/+/, '');
+        const bucketPrefix = `${this.bucketName}/`;
+        if (pathname.startsWith(bucketPrefix)) {
+          pathname = pathname.slice(bucketPrefix.length);
+        }
+        return pathname || null;
+      } catch {
+        return null;
+      }
+    }
+
+    return trimmed.replace(/^\/+/, '') || null;
+  }
+
+  /**
+   * Genera una URL de lectura prefirmada (GetObjectCommand, caduca en 1 h por defecto)
+   * para servir archivos multimedia de un bucket privado R2/S3.
+   */
+  async createPresignedReadUrl(
+    urlOrKey: string | null | undefined,
+    expiresIn = 3600,
+  ): Promise<string | null> {
+    const trimmed = urlOrKey?.trim();
+    if (!trimmed) {
+      return null;
+    }
+
+    if (!this.isConfigured || !this.s3Client) {
+      return trimmed;
+    }
+
+    const fileKey = this.extractFileKey(trimmed);
+    if (!fileKey) {
+      return null;
+    }
+
+    try {
+      const command = new GetObjectCommand({
+        Bucket: this.bucketName,
+        Key: fileKey,
+      });
+      return await getSignedUrl(this.s3Client, command, { expiresIn });
+    } catch (error) {
+      const err = error as Error;
+      this.logger.error(`Error generando URL de lectura firmada para ${fileKey}: ${err.message}`, err.stack);
+      return null;
     }
   }
 }

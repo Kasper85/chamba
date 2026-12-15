@@ -11,9 +11,9 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EventsGateway } from '../events/events.gateway.js';
-import { JobStateMachine, JobStatus } from '../common/job-state-machine.js';
 import { FinanceService } from '../finance/finance.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { StorageService } from '../storage/storage.service.js';
 import { CreateJobDto } from './dto/create-job.dto.js';
 import { CreateBidDto } from './dto/create-bid.dto.js';
 import { CounterBidDto } from './dto/counter-bid.dto.js';
@@ -21,6 +21,7 @@ import { FindJobsDto } from './dto/find-jobs.dto.js';
 import { UpdateJobPhaseDto } from './dto/update-job-phase.dto.js';
 import { CancelJobDto } from './dto/cancel-job.dto.js';
 import { CreateRatingDto } from './dto/create-rating.dto.js';
+import { JobStateMachine, JobStatus } from '../common/job-state-machine.js';
 
 @Injectable()
 export class JobsService {
@@ -31,7 +32,38 @@ export class JobsService {
     private readonly eventsGateway?: EventsGateway,
     private readonly financeService?: FinanceService,
     @Optional() private readonly notificationsService?: NotificationsService,
+    @Optional() private readonly storageService?: StorageService,
   ) {}
+
+  private async signMediaUrl(url: string | null | undefined): Promise<string | null> {
+    if (!url) return null;
+    if (!this.storageService) return url;
+    return this.storageService.createPresignedReadUrl(url);
+  }
+
+  private async signJobBids(
+    bids: any[] | undefined,
+    canSeeAllBids: boolean,
+    userId?: string,
+    workerProfileId?: string | null,
+  ) {
+    if (!Array.isArray(bids)) return bids;
+    return Promise.all(
+      bids.map(async (bid) => {
+        const isBidOwner =
+          Boolean(userId) &&
+          (bid.worker?.user?.id === userId ||
+            bid.worker?.userId === userId ||
+            (Boolean(workerProfileId) && bid.workerId === workerProfileId) ||
+            bid.workerId === userId);
+        const canSeeVoice = canSeeAllBids || isBidOwner;
+        return {
+          ...bid,
+          voiceNoteUrl: canSeeVoice ? await this.signMediaUrl(bid.voiceNoteUrl) : null,
+        };
+      }),
+    );
+  }
 
   /**
    * Crea una nueva solicitud de trabajo (JobRequest) con estado inicial BUSCANDO
@@ -121,7 +153,7 @@ export class JobsService {
     ].includes(status as JobStatus);
   }
 
-  private sanitizeListJob(
+  private async sanitizeListJob(
     job: any,
     userId: string,
     workerProfileId?: string | null,
@@ -161,11 +193,20 @@ export class JobsService {
     const canSeeSecurityPin =
       (isAssignedWorker && hasAssignedDeposit) ||
       (isClient && Boolean(job.isPinVerified));
+    const isParty = isClient || isAssignedWorker;
+    const [signedBefore, signedAfter, signedBids] = await Promise.all([
+      isParty ? this.signMediaUrl(job.beforePhotoUrl) : Promise.resolve(null),
+      isParty ? this.signMediaUrl(job.afterPhotoUrl) : Promise.resolve(null),
+      this.signJobBids(job.bids, isParty, userId, workerProfileId),
+    ]);
 
     return {
       ...job,
       client: sanitizedClient,
       worker: sanitizedWorker,
+      bids: signedBids,
+      beforePhotoUrl: signedBefore,
+      afterPhotoUrl: signedAfter,
       securityPin: canSeeSecurityPin ? job.securityPin : null,
       address: canSeeExactAddress ? job.address : null,
       reference: canSeeExactAddress ? job.reference : null,
@@ -219,7 +260,7 @@ export class JobsService {
         },
         orderBy: { createdAt: 'desc' },
       });
-      return jobs.map((j) => this.sanitizeListJob(j, userId, null));
+      return Promise.all(jobs.map((j) => this.sanitizeListJob(j, userId, null)));
     }
 
     const workerProfile = await this.prisma.workerProfile.findUnique({
@@ -266,7 +307,7 @@ export class JobsService {
         },
         orderBy: { createdAt: 'desc' },
       });
-      return jobs.map((j) => this.sanitizeListJob(j, userId, workerProfile?.id));
+      return Promise.all(jobs.map((j) => this.sanitizeListJob(j, userId, workerProfile?.id)));
     }
 
     // Consulta general por defecto: restringida al usuario autenticado o chambas abiertas (sanitizadas)
@@ -413,8 +454,18 @@ export class JobsService {
         ? job.securityPin
         : null;
 
+    const isPartyOrSupport = isClient || isAssignedWorker || isSupport;
+    const [signedBefore, signedAfter, signedBids] = await Promise.all([
+      isPartyOrSupport ? this.signMediaUrl(job.beforePhotoUrl) : Promise.resolve(null),
+      isPartyOrSupport ? this.signMediaUrl(job.afterPhotoUrl) : Promise.resolve(null),
+      this.signJobBids(job.bids, isPartyOrSupport, requestingUser?.id),
+    ]);
+
     return {
       ...job,
+      bids: signedBids,
+      beforePhotoUrl: signedBefore,
+      afterPhotoUrl: signedAfter,
       address: canSeeExactAddress ? job.address : null,
       reference: canSeeExactAddress ? job.reference : null,
       securityPin: sanitizedSecurityPin,
@@ -500,6 +551,8 @@ export class JobsService {
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
 
+    const signedVoiceNoteUrl = await this.signMediaUrl(newBid.voiceNoteUrl);
+
     // Emitir por Socket.IO a la sala del trabajo
     if (this.eventsGateway?.server) {
       const room = `job:${jobId}`;
@@ -515,7 +568,7 @@ export class JobsService {
         message: newBid.message,
         estimatedArrival: `${newBid.estimatedEtaMinutes || 20} min`,
         hasVoiceNote: Boolean(newBid.voiceNoteUrl),
-        voiceNoteUrl: newBid.voiceNoteUrl,
+        voiceNoteUrl: signedVoiceNoteUrl,
         createdAt: newBid.createdAt instanceof Date ? newBid.createdAt.toISOString() : (newBid.createdAt || new Date().toISOString()),
         status: newBid.status,
       });
@@ -530,7 +583,10 @@ export class JobsService {
     });
 
     this.logger.log(`💼 Oferta de S/. ${dto.amount} creada en job ${jobId} por trabajador ${workerProfile.id}`);
-    return newBid;
+    return {
+      ...newBid,
+      voiceNoteUrl: signedVoiceNoteUrl,
+    };
   }
 
   /**
@@ -1205,14 +1261,19 @@ export class JobsService {
       });
     }
 
+    const [signedBefore, signedAfter] = await Promise.all([
+      this.signMediaUrl(updatedJob.beforePhotoUrl),
+      this.signMediaUrl(updatedJob.afterPhotoUrl),
+    ]);
+
     if (this.eventsGateway?.server) {
       const room = `job:${jobId}`;
       this.eventsGateway.server.to(room).emit('jobPhaseUpdated', {
         jobRequestId: jobId,
         status: dto.phase,
         isPinVerified: updatedJob.isPinVerified,
-        beforePhotoUrl: updatedJob.beforePhotoUrl,
-        afterPhotoUrl: updatedJob.afterPhotoUrl,
+        beforePhotoUrl: signedBefore,
+        afterPhotoUrl: signedAfter,
         confirmedAt: updatedJob.confirmedAt?.toISOString(),
         updatedBy: userId,
         timestamp: new Date().toISOString(),
@@ -1244,7 +1305,11 @@ export class JobsService {
     }
 
     this.logger.log(`🔄 Chamba ${jobId} avanzó a fase ${dto.phase} por usuario ${userId}`);
-    return updatedJob;
+    return {
+      ...updatedJob,
+      beforePhotoUrl: signedBefore,
+      afterPhotoUrl: signedAfter,
+    };
   }
 
   @Cron(CronExpression.EVERY_5_MINUTES)
@@ -1729,6 +1794,11 @@ export class JobsService {
     const totalPaidByClient = Number((agreedPrice + serviceFee + tip).toFixed(2));
     const totalReceivedByWorker = Number((agreedPrice - commission + tip).toFixed(2));
 
+    const [signedBefore, signedAfter] = await Promise.all([
+      this.signMediaUrl(job.beforePhotoUrl),
+      this.signMediaUrl(job.afterPhotoUrl),
+    ]);
+
     return {
       jobId: job.id,
       title: job.title,
@@ -1741,8 +1811,8 @@ export class JobsService {
       tipAmount: tip,
       totalPaidByClient: isWorker && !isSupport ? null : totalPaidByClient,
       totalReceivedByWorker: isClient && !isSupport ? null : totalReceivedByWorker,
-      beforePhotoUrl: job.beforePhotoUrl,
-      afterPhotoUrl: job.afterPhotoUrl,
+      beforePhotoUrl: signedBefore,
+      afterPhotoUrl: signedAfter,
       completedAt: job.confirmedAt ?? job.updatedAt,
       district: job.district,
     };

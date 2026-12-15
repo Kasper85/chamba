@@ -208,5 +208,64 @@ describe('WorkerProfileService (Loop L9 - Persistencia disponibilidad §8 L9)', 
       });
     });
   });
+
+  describe('Portafolio con URLs firmadas (C3)', () => {
+    it('getPortfolioByWorkerId y getMyPortfolio devuelven beforeImageUrl y afterImageUrl firmadas', async () => {
+      const { StorageService } = await import('../storage/storage.service.js');
+      const mockStorageService = {
+        createPresignedReadUrl: vi.fn(async (urlOrKey: string | null | undefined) => {
+          if (!urlOrKey || !urlOrKey.trim()) return null;
+          const clean = urlOrKey.replace(/^https?:\/\/[^/]+\//, '');
+          return `https://signed.r2.test/${clean}?X-Amz-Signature=sig123&X-Amz-Expires=3600`;
+        }),
+      };
+
+      const prismaWithPortfolio = {
+        ...mockPrismaService,
+        portfolioItem: {
+          findMany: vi.fn(),
+        },
+      };
+
+      const mod: TestingModule = await Test.createTestingModule({
+        providers: [
+          WorkerProfileService,
+          { provide: PrismaService, useValue: prismaWithPortfolio },
+          { provide: StorageService, useValue: mockStorageService },
+        ],
+      }).compile();
+
+      const svc = mod.get<WorkerProfileService>(WorkerProfileService);
+
+      prismaWithPortfolio.portfolioItem.findMany.mockResolvedValueOnce([
+        {
+          id: 'item-1',
+          workerProfileId: 'wp-1',
+          title: 'Reparación',
+          beforeImageUrl: 'https://acc.r2.cloudflarestorage.com/chamba-uploads/portfolio/b1.jpg',
+          afterImageUrl: 'https://acc.r2.cloudflarestorage.com/chamba-uploads/portfolio/a1.jpg',
+        },
+      ]);
+
+      const pubRes = await svc.getPortfolioByWorkerId('wp-1');
+      expect(pubRes[0].beforeImageUrl).toContain('X-Amz-Signature=');
+      expect(pubRes[0].afterImageUrl).toContain('X-Amz-Signature=');
+
+      mockPrismaService.workerProfile.findUnique.mockResolvedValueOnce({ id: 'wp-1', userId: 'u-1' });
+      prismaWithPortfolio.portfolioItem.findMany.mockResolvedValueOnce([
+        {
+          id: 'item-1',
+          workerProfileId: 'wp-1',
+          title: 'Reparación',
+          beforeImageUrl: 'portfolio/b1.jpg',
+          afterImageUrl: 'portfolio/a1.jpg',
+        },
+      ]);
+
+      const myRes = await svc.getMyPortfolio('u-1');
+      expect(myRes[0].beforeImageUrl).toContain('X-Amz-Signature=');
+      expect(myRes[0].afterImageUrl).toContain('X-Amz-Signature=');
+    });
+  });
 });
 
