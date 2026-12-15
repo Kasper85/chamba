@@ -61,12 +61,10 @@ export class EventsGateway
     try {
       const authHeader = client.handshake.headers.authorization;
       const authToken = client.handshake.auth?.token;
-      const queryToken = client.handshake.query?.token as string | undefined;
 
       const rawToken =
         authToken ||
-        (authHeader?.startsWith('Bearer ') ? authHeader.split(' ')[1] : authHeader) ||
-        queryToken;
+        (authHeader?.startsWith('Bearer ') ? authHeader.split(' ')[1] : authHeader);
 
       if (!rawToken) {
         this.logger.warn(`Conexión rechazada: Socket ${client.id} sin token JWT.`);

@@ -64,8 +64,8 @@ export class AiService {
 
     const parts: any[] = [];
 
-    // Descarga opcional de la imagen si es una URL HTTP/HTTPS accesible
-    if (imageUrl && (imageUrl.startsWith('http://') || imageUrl.startsWith('https://'))) {
+    // Descarga opcional de la imagen solo desde orígenes permitidos (anti-SSRF)
+    if (imageUrl && this.isAllowedImageUrl(imageUrl)) {
       try {
         const res = await fetch(imageUrl, {
           signal: AbortSignal.timeout(6000),
@@ -151,5 +151,43 @@ Genera un diagnóstico técnico riguroso en formato JSON con:
     }
 
     return null;
+  }
+
+  /**
+   * Valida que la URL de imagen sea segura (anti-SSRF):
+   * - Solo HTTPS (o HTTP en dev), sin IPs privadas/loopback/metadata.
+   * - Si R2_PUBLIC_URL está configurado, exige que coincida su origen.
+   */
+  isAllowedImageUrl(rawUrl: string): boolean {
+    try {
+      const parsed = new URL(rawUrl);
+      const isProd = process.env.NODE_ENV === 'production';
+      if (parsed.protocol !== 'https:' && (isProd || parsed.protocol !== 'http:')) {
+        return false;
+      }
+      const host = parsed.hostname.toLowerCase();
+      if (
+        host === 'localhost' ||
+        host === '0.0.0.0' ||
+        host === '::1' ||
+        host.endsWith('.local') ||
+        host.startsWith('127.') ||
+        host.startsWith('10.') ||
+        host.startsWith('192.168.') ||
+        host.startsWith('169.254.') ||
+        /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+      ) {
+        return false;
+      }
+
+      const r2Public = process.env.R2_PUBLIC_URL?.trim();
+      if (r2Public) {
+        const allowedOrigin = new URL(r2Public).origin;
+        return parsed.origin === allowedOrigin;
+      }
+      return true;
+    } catch {
+      return false;
+    }
   }
 }

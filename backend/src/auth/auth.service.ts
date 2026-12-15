@@ -17,6 +17,7 @@ import { GoogleLoginDto, ResetPasswordDto, VerifyEmailDto } from './dto/auth-ext
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
+  private readonly otpAttempts = new Map<string, { count: number; lockedUntil: number }>();
 
   constructor(
     private prisma: PrismaService,
@@ -140,6 +141,15 @@ export class AuthService {
     purpose: 'RESET_PASSWORD' | 'VERIFY_ACCOUNT',
   ) {
     const email = rawEmail.toLowerCase().trim();
+    const attemptKey = `${purpose}:${email}`;
+    const nowMs = Date.now();
+    const current = this.otpAttempts.get(attemptKey);
+    if (current && current.lockedUntil > nowMs) {
+      throw new BadRequestException(
+        'Demasiados intentos fallidos de OTP. Espera 5 minutos para volver a intentar.',
+      );
+    }
+
     const record = await this.prisma.otpCode.findFirst({
       where: {
         email,
@@ -151,9 +161,27 @@ export class AuthService {
     });
 
     if (!record || record.codeHash !== this.hashOtp(code)) {
+      const nextCount = (current && current.lockedUntil <= nowMs ? 0 : current?.count ?? 0) + 1;
+      if (nextCount >= 5) {
+        this.otpAttempts.set(attemptKey, {
+          count: nextCount,
+          lockedUntil: nowMs + 5 * 60 * 1000,
+        });
+        if (record) {
+          await this.prisma.otpCode.update({
+            where: { id: record.id },
+            data: { consumedAt: new Date() },
+          });
+        }
+        throw new BadRequestException(
+          'Superaste los 5 intentos fallidos de OTP. Solicita un código nuevo en 5 minutos.',
+        );
+      }
+      this.otpAttempts.set(attemptKey, { count: nextCount, lockedUntil: 0 });
       throw new BadRequestException('Código OTP inválido o expirado');
     }
 
+    this.otpAttempts.delete(attemptKey);
     await this.prisma.otpCode.update({
       where: { id: record.id },
       data: { consumedAt: new Date() },
@@ -195,6 +223,9 @@ export class AuthService {
     };
 
     const expectedAud = process.env.GOOGLE_CLIENT_ID?.trim();
+    if (process.env.NODE_ENV === 'production' && !expectedAud) {
+      throw new UnauthorizedException('Inicio de sesión con Google no configurado en el servidor');
+    }
     if (expectedAud && payload.aud !== expectedAud) {
       throw new UnauthorizedException('Token de Google no corresponde a esta aplicación');
     }

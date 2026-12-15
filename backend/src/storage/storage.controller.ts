@@ -1,4 +1,5 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { StorageService } from './storage.service.js';
@@ -7,6 +8,7 @@ import { UploadUrlQueryDto } from './dto/upload-url-query.dto.js';
 @ApiTags('Storage (Cloudflare R2 / S3)')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
+@Throttle({ default: { limit: 15, ttl: 60000 } })
 @Controller('storage')
 export class StorageController {
   constructor(private readonly storageService: StorageService) {}

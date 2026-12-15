@@ -59,6 +59,9 @@ describe('AiService (V9 - IA sin inventos)', () => {
     }).compile();
 
     const aiWithKey = moduleWithKey.get<AiService>(AiService);
+    expect(aiWithKey.isAllowedImageUrl('https://127.0.0.1/secret')).toBe(false);
+    expect(aiWithKey.isAllowedImageUrl('https://169.254.169.254/latest/meta-data')).toBe(false);
+    expect(aiWithKey.isAllowedImageUrl('https://pub-chamba.r2.dev/diagnostics/ok.jpg')).toBe(true);
     vi.spyOn(aiWithKey as any, 'callGemini').mockRejectedValueOnce(
       new Error('Network timeout'),
     );
