@@ -9,7 +9,6 @@ import '../../core/utils/phone_launcher.dart';
 import '../../core/widgets/chamba_button.dart';
 import '../../core/widgets/chamba_badge.dart';
 import '../../data/models/job_request.dart';
-import '../../data/services/api_client.dart';
 import '../state/app_state.dart';
 import '../widgets/chamba_interactive_map.dart';
 import 'chat_screen.dart';
@@ -36,8 +35,6 @@ class WorkerJobTrackingView extends StatefulWidget {
 class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
   late JobRequest _job;
   bool _isLoading = false;
-  String _pinInput = '';
-  String? _pinError;
   Timer? _locationTimer;
 
   @override
@@ -117,68 +114,6 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
     widget.appState.leaveJobRoom(_job.id);
     widget.appState.removeListener(_onStateChange);
     super.dispose();
-  }
-
-  void _onKeypadTap(String digit) {
-    if (_pinInput.length < 4) {
-      setState(() {
-        _pinInput += digit;
-        _pinError = null;
-      });
-
-      if (_pinInput.length == 4) {
-        _submitPinVerification();
-      }
-    }
-  }
-
-  void _onKeypadBackspace() {
-    if (_pinInput.isNotEmpty) {
-      setState(() {
-        _pinInput = _pinInput.substring(0, _pinInput.length - 1);
-        _pinError = null;
-      });
-    }
-  }
-
-  Future<void> _submitPinVerification() async {
-    if (_isLoading) return;
-    setState(() {
-      _isLoading = true;
-      _pinError = null;
-    });
-    try {
-      await widget.appState.verifyJobPin(
-        jobId: _job.id,
-        pin: _pinInput.trim(),
-      );
-      if (!mounted) return;
-      setState(() {
-        _job = _job.copyWith(isPinVerified: true);
-        _pinError = null;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('🛡️ ¡PIN Validado con éxito! Ahora captura la foto del antes para iniciar.'),
-          backgroundColor: AppColors.tertiary,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _pinError = e.message;
-        _pinInput = '';
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _pinError = 'No se pudo validar el PIN: $e';
-        _pinInput = '';
-      });
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
   }
 
   Future<void> _advancePhase(JobStatus nextPhase, {String? pin, String? photoBefore, String? photoAfter}) async {
@@ -377,9 +312,8 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
 
       if (!mounted) return;
       if (isBefore) {
-        final pinToSend = _pinInput.trim().isNotEmpty
-            ? _pinInput.trim()
-            : (_job.securityPin.trim().isNotEmpty ? _job.securityPin.trim() : null);
+        final pinToSend =
+            _job.securityPin.trim().isNotEmpty ? _job.securityPin.trim() : null;
         await _advancePhase(
           JobStatus.inProgress,
           pin: pinToSend,
@@ -691,6 +625,9 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
 
       case JobStatus.onSite:
         final isPinValid = _job.isPinVerified;
+        final pinDigits = _job.securityPin.isNotEmpty
+            ? _job.securityPin.split('')
+            : ['-', '-', '-', '-'];
         return Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
@@ -714,7 +651,7 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      isPinValid ? '¡PIN Validado en Puerta!' : 'Validar PIN del Cliente',
+                      isPinValid ? '¡Acceso Autorizado por el Cliente!' : 'Tu PIN de Llegada',
                       style: AppTypography.headlineSm.copyWith(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
@@ -727,54 +664,49 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
               const SizedBox(height: 8),
               Text(
                 isPinValid
-                    ? 'Identidad confirmada. Ahora es obligatorio tomar la Foto del Antes para iniciar la intervención.'
-                    : 'Pídele al cliente el código de 4 dígitos que aparece en su pantalla para identificarte formalmente.',
+                    ? 'El cliente validó tu código de ingreso. Ahora toma la Foto del Antes para iniciar.'
+                    : 'Muestra o dicta este código de 4 dígitos al cliente en su puerta para que autorice tu ingreso:',
                 style: AppTypography.bodyMd.copyWith(color: AppColors.neutral),
               ),
               const SizedBox(height: 14),
 
               if (!isPinValid) ...[
-                // Input visual de PIN
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(4, (index) {
-                    final hasChar = index < _pinInput.length;
-                    return Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 6),
-                      width: 48,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: hasChar ? AppColors.surfaceContainerLow : Colors.white,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: _pinError != null ? AppColors.error : AppColors.primary,
-                          width: 1.5,
-                        ),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        hasChar ? _pinInput[index] : '•',
-                        style: AppTypography.headlineLg.copyWith(
-                          color: hasChar ? AppColors.primary : AppColors.muted,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 22,
-                        ),
-                      ),
-                    );
-                  }),
-                ),
-                if (_pinError != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    _pinError!,
-                    style: AppTypography.labelSm.copyWith(color: AppColors.error),
-                    textAlign: TextAlign.center,
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(14),
                   ),
-                ],
-                const SizedBox(height: 14),
-
-                // Teclado numérico
-                _buildNumericKeypad(),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: pinDigits.map((digit) {
+                      return Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 6),
+                        width: 44,
+                        height: 50,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          digit,
+                          style: AppTypography.headlineLg.copyWith(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 26,
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Esperando que el cliente ingrese este PIN en su pantalla...',
+                  style: AppTypography.labelSm.copyWith(color: AppColors.muted),
+                  textAlign: TextAlign.center,
+                ),
               ] else ...[
                 // Botón obligatorio para capturar la Foto del Antes
                 const SizedBox(height: 10),
@@ -861,7 +793,7 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Fotos del Antes y Después enviadas al cliente. El cliente tiene un plazo de 30 min para liberar el pago en garantía. Si no hay reclamo dentro del plazo, los fondos se liberan automáticamente.',
+                'Fotos del Antes y Después enviadas al cliente. El cliente tiene un plazo de 2 h para liberar el pago en garantía. Si no hay reclamo dentro del plazo, los fondos se liberan automáticamente.',
                 style: AppTypography.bodyMd.copyWith(color: AppColors.neutral),
               ),
             ],
@@ -914,54 +846,5 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
       default:
         return const SizedBox.shrink();
     }
-  }
-
-  Widget _buildNumericKeypad() {
-    final rows = [
-      ['1', '2', '3'],
-      ['4', '5', '6'],
-      ['7', '8', '9'],
-      ['', '0', 'DEL'],
-    ];
-
-    return Column(
-      children: rows.map((row) {
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: row.map((key) {
-              if (key.isEmpty) {
-                return const SizedBox(width: 72, height: 48);
-              }
-              final isDel = key == 'DEL';
-              return Container(
-                margin: const EdgeInsets.symmetric(horizontal: 8),
-                width: 72,
-                height: 48,
-                child: OutlinedButton(
-                  onPressed: isDel ? _onKeypadBackspace : () => _onKeypadTap(key),
-                  style: OutlinedButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    side: const BorderSide(color: Color(0x22173B4D)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    backgroundColor: Colors.white,
-                  ),
-                  child: isDel
-                      ? const Icon(Icons.backspace_outlined, size: 18, color: AppColors.neutral)
-                      : Text(
-                          key,
-                          style: AppTypography.headlineSm.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.neutral,
-                          ),
-                        ),
-                ),
-              );
-            }).toList(),
-          ),
-        );
-      }).toList(),
-    );
   }
 }

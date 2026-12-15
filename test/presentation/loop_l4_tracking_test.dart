@@ -35,7 +35,7 @@ void main() {
   });
 
   group('Loop L4 - Seguimiento por Rol (Cliente y Chambeador)', () {
-    testWidgets('ClientJobTrackingView muestra PIN destacado y no contiene "Simular Técnico"', (tester) async {
+    testWidgets('ClientJobTrackingView muestra validación de PIN del técnico y no contiene "Simular Técnico"', (tester) async {
       appState.currentRole = UserRole.client;
 
       await tester.pumpWidget(
@@ -48,12 +48,8 @@ void main() {
       );
       await tester.pump();
 
-      // Debe mostrar el PIN presencial de 4 dígitos para dictar al técnico
-      expect(find.text('Tu PIN de Seguridad Presencial'), findsOneWidget);
-      expect(find.text('7'), findsOneWidget);
-      expect(find.text('4'), findsOneWidget);
-      expect(find.text('1'), findsOneWidget);
-      expect(find.text('2'), findsOneWidget);
+      // El cliente ingresa el PIN que trae el técnico para autorizar el ingreso
+      expect(find.text('Validar PIN del Técnico'), findsOneWidget);
 
       // NO debe existir "Simular Técnico"
       expect(find.text('Simular Técnico'), findsNothing);
@@ -75,12 +71,12 @@ void main() {
 
       // Debe mostrar botón "Estoy en camino"
       expect(find.text('Estoy en camino'), findsOneWidget);
-      // NO debe mostrar el cartel de dictar PIN del cliente
-      expect(find.text('Tu PIN de Seguridad Presencial'), findsNothing);
+      // NO debe mostrar el cartel de PIN de llegada en ACEPTADA antes de llegar
+      expect(find.text('Tu PIN de Llegada'), findsNothing);
       expect(find.text('Simular Técnico'), findsNothing);
     });
 
-    testWidgets('WorkerJobTrackingView muestra validación de PIN en estado EN_SITIO', (tester) async {
+    testWidgets('WorkerJobTrackingView muestra Tu PIN de Llegada en estado EN_SITIO', (tester) async {
       appState.currentRole = UserRole.worker;
       final onSiteJob = sampleJob.copyWith(status: JobStatus.onSite);
 
@@ -94,8 +90,12 @@ void main() {
       );
       await tester.pump();
 
-      // Debe solicitar el PIN de 4 dígitos al chambeador
-      expect(find.textContaining('Validar PIN'), findsWidgets);
+      // El técnico muestra su PIN de 4 dígitos al cliente en puerta
+      expect(find.text('Tu PIN de Llegada'), findsOneWidget);
+      expect(find.text('7'), findsOneWidget);
+      expect(find.text('4'), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
       expect(find.text('Simular Técnico'), findsNothing);
     });
 

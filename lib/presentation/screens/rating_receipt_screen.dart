@@ -308,8 +308,26 @@ class _RatingReceiptScreenState extends State<RatingReceiptScreen> {
           _buildReceiptRow('Servicio:', widget.job.title),
           _buildReceiptRow('Categoría:', widget.job.categoryName),
           _buildReceiptRow('Distrito:', widget.job.district),
-          _buildReceiptRow('Precio acordado (P):', 'S/ ${agreedPrice.toStringAsFixed(2)}'),
+          if (widget.job.isSos) ...[
+            () {
+              final mult = widget.job.urgencyMultiplier > 1.0
+                  ? widget.job.urgencyMultiplier
+                  : 1.35;
+              final basePrice = NumberUtilities.round2(agreedPrice / mult);
+              final sosSurcharge = NumberUtilities.round2(agreedPrice - basePrice);
+              return Column(
+                children: [
+                  _buildReceiptRow('Tarifa base del servicio:', 'S/ ${basePrice.toStringAsFixed(2)}'),
+                  _buildReceiptRow('Recargo Emergencia SOS (+35%):', '+ S/ ${sosSurcharge.toStringAsFixed(2)}'),
+                  _buildReceiptRow('Subtotal acordado (P):', 'S/ ${agreedPrice.toStringAsFixed(2)}'),
+                ],
+              );
+            }(),
+          ] else
+            _buildReceiptRow('Precio acordado (P):', 'S/ ${agreedPrice.toStringAsFixed(2)}'),
           _buildReceiptRow('Tarifa de servicio (plataforma):', 'S/ ${serviceFee.toStringAsFixed(2)}'),
+          if (isClient)
+            _buildReceiptRow('Método de pago:', 'Saldo CHAMBA (billetera)'),
           if (!isClient)
             _buildReceiptRow('Comisión del 8% (deducida al técnico):', '- S/ ${commission.toStringAsFixed(2)}'),
           if (_tipAmount > 0)

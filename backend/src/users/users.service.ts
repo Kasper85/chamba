@@ -1,7 +1,14 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JobStatus } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { UpdateUserDto } from './dto/update-user.dto.js';
+import { ChangePasswordDto, UpdateUserDto } from './dto/update-user.dto.js';
 import {
   CreateSavedAddressDto,
   CreateSavedPaymentMethodDto,
@@ -39,6 +46,33 @@ export class UsersService {
 
     const { passwordHash: _, ...safeUser } = user;
     return safeUser;
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    if (/\s/.test(dto.newPassword)) {
+      throw new BadRequestException('La nueva contraseña no puede contener espacios');
+    }
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new NotFoundException('Usuario no encontrado');
+    }
+
+    const isValid = await bcrypt.compare(dto.currentPassword, user.passwordHash);
+    if (!isValid) {
+      throw new UnauthorizedException('La contraseña actual es incorrecta');
+    }
+
+    const nextHash = await bcrypt.hash(dto.newPassword, 10);
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash: nextHash },
+    });
+
+    return {
+      success: true,
+      message: 'Contraseña actualizada correctamente',
+    };
   }
 
   // --- Saved Addresses CRUD ---

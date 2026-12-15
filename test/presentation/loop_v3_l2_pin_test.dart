@@ -7,7 +7,7 @@ import 'package:chamba/data/services/events_socket_service.dart';
 import 'package:chamba/data/services/jobs_api_service.dart';
 import 'package:chamba/data/services/local_cache_service.dart';
 import 'package:chamba/data/services/session_storage.dart';
-import 'package:chamba/presentation/screens/worker_job_tracking_view.dart';
+import 'package:chamba/presentation/screens/client_job_tracking_view.dart';
 import 'package:chamba/presentation/state/app_state.dart';
 
 class _MemStorage implements KeyValueStorage {
@@ -71,7 +71,7 @@ void main() {
     expect(job.confirmationCode, isEmpty);
   });
 
-  testWidgets('L2: WorkerJobTrackingView valida PIN contra servidor y muestra error si es incorrecto', (tester) async {
+  testWidgets('L2: ClientJobTrackingView valida PIN contra servidor y muestra error si es incorrecto', (tester) async {
     tester.view.physicalSize = const Size(800, 1400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -112,16 +112,14 @@ void main() {
       useMockData: false,
     );
     await appState.setSession(
-      UserAccount(id: 'worker-1', fullName: 'Carlos', email: 'carlos@chamba.pe', role: 'WORKER'),
+      UserAccount(id: 'client-1', fullName: 'Ana', email: 'ana@chamba.pe', role: 'CLIENT'),
       'jwt-token',
     );
     await appState.fetchJobs();
 
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: WorkerJobTrackingView(appState: appState, job: job),
-        ),
+        home: ClientJobTrackingView(appState: appState, job: job),
       ),
     );
     await tester.pump();
@@ -144,6 +142,6 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.textContaining('PIN Validado con éxito'), findsOneWidget);
+    expect(find.textContaining('Acceso autorizado'), findsWidgets);
   });
 }

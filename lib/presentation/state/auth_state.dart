@@ -171,9 +171,13 @@ class AuthState extends ChangeNotifier {
         isIdVerified: false,
         hasCleanRecord: false,
         offersWarranty: true,
-        skills: wp?.specialty != null && wp!.specialty!.isNotEmpty
-            ? [wp.specialty!, 'Mantenimiento del Hogar', 'Diagnóstico Técnico']
-            : ['Servicios Generales', 'Mantenimiento'],
+        skills: wp?.specialty != null && wp!.specialty!.trim().isNotEmpty
+            ? wp.specialty!
+                .split(',')
+                .map((s) => s.trim())
+                .where((s) => s.isNotEmpty)
+                .toList()
+            : ['Servicios Generales'],
         bio: wp?.bio ?? 'Técnico especialista registrado en CHAMBA Perú.',
         baseRate: 40.0,
         serviceRadiusKm: 15,
@@ -352,6 +356,49 @@ class AuthState extends ChangeNotifier {
       await _authApi.deleteAccount(_authToken!);
     }
     await logout();
+  }
+
+  Future<void> updateProfileData({
+    required String fullName,
+    required String phone,
+    required String district,
+    required String address,
+  }) async {
+    if (!_useMockData && _authToken != null) {
+      final updated = await _authApi.updateMe(
+        _authToken!,
+        fullName: fullName,
+        phone: phone,
+        district: district,
+        address: address,
+      );
+      await updateUser(updated);
+      return;
+    }
+
+    if (_currentUser != null) {
+      await updateUser(
+        _currentUser!.copyWith(
+          fullName: fullName.trim(),
+          phone: phone.trim(),
+          district: district.trim(),
+          address: address.trim(),
+        ),
+      );
+    }
+  }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    if (!_useMockData && _authToken != null) {
+      await _authApi.changePassword(
+        token: _authToken!,
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+    }
   }
 
   Future<bool> restoreSession() async {

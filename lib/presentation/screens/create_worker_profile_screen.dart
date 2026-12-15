@@ -83,7 +83,9 @@ class _CreateWorkerProfileScreenState extends State<CreateWorkerProfileScreen> {
           .upsertWorkerProfile(
             widget.appState.authToken!,
             bio: _bioController.text.trim(),
-            specialty: _selectedSkills.isNotEmpty ? _selectedSkills.first : 'Servicios Generales',
+            specialty: _selectedSkills.isNotEmpty
+                ? _selectedSkills.join(', ')
+                : 'Servicios Generales',
             district: _districtController.text.trim(),
             dni: _dniController.text.trim(),
             isAvailable: true,

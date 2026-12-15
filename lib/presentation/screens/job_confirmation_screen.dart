@@ -41,9 +41,9 @@ class _JobConfirmationScreenState extends State<JobConfirmationScreen> {
     super.initState();
     _job = widget.job;
 
-    // Calcular tiempo restante de la ventana de 30 minutos
+    // Calcular tiempo restante de la ventana de 2 horas
     final startedAt = _job.createdAt;
-    final expiresAt = startedAt.add(const Duration(minutes: 30));
+    final expiresAt = startedAt.add(const Duration(hours: 2));
     final diff = expiresAt.difference(DateTime.now());
     _remainingTime = diff.isNegative ? Duration.zero : diff;
 
@@ -295,7 +295,7 @@ class _JobConfirmationScreenState extends State<JobConfirmationScreen> {
             const SizedBox(height: 16),
             Center(
               child: Text(
-                'Pasados los 30 minutos sin respuesta, el pago se liberará automáticamente.',
+                'Pasadas las 2 horas sin respuesta, el pago se liberará automáticamente.',
                 style: AppTypography.labelSm.copyWith(color: AppColors.muted),
                 textAlign: TextAlign.center,
               ),
@@ -350,7 +350,7 @@ class _JobConfirmationScreenState extends State<JobConfirmationScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Revisa el trabajo realizado antes de que finalice la ventana de 30 minutos.',
+                  'Revisa el trabajo realizado antes de que finalice la ventana de 2 horas.',
                   style: AppTypography.labelSm.copyWith(
                     color: const Color(0xFFB45309),
                     fontSize: 11.5,

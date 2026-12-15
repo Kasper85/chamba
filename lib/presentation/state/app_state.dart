@@ -395,6 +395,26 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> updateUser(UserAccount user) => authState.updateUser(user);
   Future<void> logout() => authState.logout();
   Future<void> deleteAccount() => authState.deleteAccount();
+  Future<void> updateProfileData({
+    required String fullName,
+    required String phone,
+    required String district,
+    required String address,
+  }) =>
+      authState.updateProfileData(
+        fullName: fullName,
+        phone: phone,
+        district: district,
+        address: address,
+      );
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) =>
+      authState.changePassword(
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
 
   Future<bool> restoreSession() => authState.restoreSession();
   Future<void> refreshUserProfile() => authState.refreshUserProfile();
@@ -821,15 +841,19 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     required int stars,
     String? comment,
     double tipAmount = 0.0,
-  }) =>
-      jobsState.submitRating(
-        jobId: jobId,
-        stars: stars,
-        token: authState.authToken,
-        onNotification: chatState.addNotification,
-        comment: comment,
-        tipAmount: tipAmount,
-      );
+  }) async {
+    await jobsState.submitRating(
+      jobId: jobId,
+      stars: stars,
+      token: authState.authToken,
+      onNotification: chatState.addNotification,
+      comment: comment,
+      tipAmount: tipAmount,
+    );
+    if (tipAmount > 0 && !authState.useMockData && authState.authToken != null) {
+      await walletState.fetchWallet(token: authState.authToken);
+    }
+  }
 
   void updateJobStatus(String jobId, JobStatus newStatus) =>
       jobsState.updateJobStatus(jobId, newStatus);

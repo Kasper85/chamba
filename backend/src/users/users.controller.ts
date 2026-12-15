@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagg
 import { UsersService } from './users.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
-import { UpdateUserDto } from './dto/update-user.dto.js';
+import { ChangePasswordDto, UpdateUserDto } from './dto/update-user.dto.js';
 import {
   CreateSavedAddressDto,
   CreateSavedPaymentMethodDto,
@@ -30,6 +30,17 @@ export class UsersController {
   @ApiResponse({ status: 401, description: 'No autenticado o token inválido' })
   async updateMe(@CurrentUser() user: { id: string }, @Body() updateDto: UpdateUserDto) {
     return this.usersService.updateMe(user.id, updateDto);
+  }
+
+  @Patch('me/password')
+  @ApiOperation({ summary: 'Cambiar contraseña del usuario autenticado' })
+  @ApiResponse({ status: 200, description: 'Contraseña actualizada correctamente' })
+  @ApiResponse({ status: 401, description: 'Contraseña actual incorrecta' })
+  async changePassword(
+    @CurrentUser() user: { id: string },
+    @Body() dto: ChangePasswordDto,
+  ) {
+    return this.usersService.changePassword(user.id, dto);
   }
 
   @Delete('me')

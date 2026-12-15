@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import '../../core/theme/app_colors.dart';
@@ -59,6 +61,7 @@ class _PostJobScreenState extends State<PostJobScreen> {
   bool _isPublishing = false;
   bool _hasConfirmedPriceDeviation = false;
   List<Map<String, dynamic>> _savedAddresses = [];
+  Timer? _geocodeDebounce;
 
   final List<String> _urgencyOptions = [
     'Emergencia SOS (<30 min)',
@@ -105,9 +108,51 @@ class _PostJobScreenState extends State<PostJobScreen> {
           _selectedLat = entry.value.latitude;
           _selectedLng = entry.value.longitude;
         });
-        return;
+        break;
       }
     }
+
+    final addressQuery = _addressController.text.trim();
+    final districtQuery = _districtController.text.trim();
+    if (addressQuery.length < 4) return;
+
+    _geocodeDebounce?.cancel();
+    _geocodeDebounce = Timer(const Duration(milliseconds: 700), () async {
+      await _geocodeAddress(addressQuery, districtQuery);
+    });
+  }
+
+  Future<void> _geocodeAddress(String address, String district) async {
+    final q = [
+      address,
+      if (district.isNotEmpty) district,
+      'Chiclayo',
+      'Peru',
+    ].join(', ');
+    try {
+      final uri = Uri.https('nominatim.openstreetmap.org', '/search', {
+        'q': q,
+        'format': 'json',
+        'limit': '1',
+      });
+      final res = await http.get(
+        uri,
+        headers: {'User-Agent': 'ChambaPeruApp/1.0'},
+      ).timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        if (data is List && data.isNotEmpty) {
+          final lat = double.tryParse(data.first['lat']?.toString() ?? '');
+          final lon = double.tryParse(data.first['lon']?.toString() ?? '');
+          if (lat != null && lon != null && mounted) {
+            setState(() {
+              _selectedLat = lat;
+              _selectedLng = lon;
+            });
+          }
+        }
+      }
+    } catch (_) {}
   }
 
   Future<void> _saveDraft({bool pendingCameraRecovery = false}) async {
@@ -223,6 +268,7 @@ class _PostJobScreenState extends State<PostJobScreen> {
 
   @override
   void dispose() {
+    _geocodeDebounce?.cancel();
     if (!_isPublishing && _descriptionController.text.trim().isNotEmpty) {
       widget.appState.localCache.saveJobDraft({
         'title': _titleController.text.trim(),
@@ -1165,7 +1211,9 @@ class _PostJobScreenState extends State<PostJobScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Al aceptar una oferta se suma una tarifa de servicio de S/ 2.00 (total estimado: S/ ${(_proposedBudget + 2).toStringAsFixed(0)}).',
+                          _isSos
+                              ? 'Tu presupuesto SOS (S/ ${_proposedBudget.toStringAsFixed(0)}) ya incluye el +35% para el técnico. Al aceptar se suma S/ 2.00 de tarifa (total estimado: S/ ${(_proposedBudget + 2).toStringAsFixed(0)}).'
+                              : 'Al aceptar una oferta se suma una tarifa de servicio de S/ 2.00 (total estimado: S/ ${(_proposedBudget + 2).toStringAsFixed(0)}).',
                           style: AppTypography.labelSm.copyWith(color: AppColors.neutral),
                         ),
                       ),

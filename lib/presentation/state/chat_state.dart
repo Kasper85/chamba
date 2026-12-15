@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/config/app_config.dart';
+import '../../core/theme/app_colors.dart';
+import '../../main.dart';
 import '../../data/models/app_notification.dart';
 import '../../data/models/chat_message.dart';
 import '../../data/models/job_request.dart';
@@ -51,6 +53,61 @@ class ChatState extends ChangeNotifier {
   void addNotification(AppNotification notification) {
     _notifications.insert(0, notification);
     notifyListeners();
+
+    try {
+      final messenger = ChambaApp.messengerKey.currentState;
+      if (messenger == null) return;
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final activeMessenger = ChambaApp.messengerKey.currentState;
+        if (activeMessenger == null) return;
+        activeMessenger.hideCurrentSnackBar();
+        activeMessenger.showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: AppColors.primary,
+            duration: const Duration(seconds: 4),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            content: Row(
+              children: [
+                const Icon(Icons.notifications_active_outlined, color: Colors.white, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        notification.title,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                          color: Colors.white,
+                        ),
+                      ),
+                      if (notification.body.isNotEmpty)
+                        Text(
+                          notification.body,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Colors.white70,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      });
+    } catch (_) {
+      // Sin binding de Flutter en pruebas unitarias puras
+    }
   }
 
   void addMessage(ChatMessage message) {

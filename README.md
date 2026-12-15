@@ -15,8 +15,8 @@
   <a href="https://redis.io"><img src="https://img.shields.io/badge/Cache%20%26%20Real--Time-Redis%20Pub%2FSub-DC382D?logo=redis&logoColor=white" alt="Redis"></a>
   <a href="https://aistudio.google.com"><img src="https://img.shields.io/badge/AI-Gemini%202.5%20Flash-8E75C2?logo=google&logoColor=white" alt="Gemini AI"></a>
   <a href="https://www.cloudflare.com/products/r2/"><img src="https://img.shields.io/badge/Storage-Cloudflare%20R2%20(S3)-F38020?logo=cloudflare&logoColor=white" alt="Cloudflare R2"></a>
-  <img src="https://img.shields.io/badge/Flutter%20Tests-133%20Passed-237553?logo=checkmarx&logoColor=white" alt="Flutter Tests">
-  <img src="https://img.shields.io/badge/Backend%20Tests-181%20Passed-237553?logo=vitest&logoColor=white" alt="Backend Tests">
+  <img src="https://img.shields.io/badge/Flutter%20Tests-146%20Passed-237553?logo=checkmarx&logoColor=white" alt="Flutter Tests">
+  <img src="https://img.shields.io/badge/Backend%20Tests-186%20Passed-237553?logo=vitest&logoColor=white" alt="Backend Tests">
   <img src="https://img.shields.io/badge/License-MIT-B84A1C" alt="License">
 </p>
 
@@ -271,10 +271,10 @@ npm run start:dev
 flutter pub get
 
 # Ejecutar en Emulador Android apuntando a la API local
-flutter run -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:3000 --dart-define=USE_MOCKS=false
+flutter run -d emulator-5554 --dart-define=API_URL=http://10.0.2.2:3000 --dart-define=USE_MOCKS=false
 
-# O para celular físico conectado por USB (previamente: adb reverse tcp:3000 tcp:3000)
-flutter run -d <device_id> --dart-define=API_BASE_URL=http://localhost:3000 --dart-define=USE_MOCKS=false
+# Compilar APK Release apuntando a producción (Render)
+flutter build apk --release --dart-define=USE_MOCKS=false --dart-define=API_URL=https://chamba-api-qq09.onrender.com
 ```
 
 ---
@@ -294,7 +294,7 @@ flutter analyze
 cd backend
 npm run test:e2e
 
-# 4. Pruebas unitarias del Backend (1 test)
+# 4. Pruebas unitarias del Backend (186 tests)
 npm run test
 ```
 

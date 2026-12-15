@@ -384,11 +384,11 @@ describe('JobsService (Unit Tests)', () => {
       worker: { id: 'wp-1', userId: 'worker-user-1' },
     };
 
-    it('debe validar el PIN correcto para el chambeador asignado y limpiar intentos', async () => {
+    it('debe validar el PIN correcto para el cliente titular y limpiar intentos', async () => {
       mockPrismaService.jobRequest.findUnique.mockResolvedValue(jobWithPin);
       mockPrismaService.jobRequest.update.mockResolvedValue({ ...jobWithPin, isPinVerified: true });
 
-      const res = await service.verifyPin('worker-user-1', 'job-pin-1', '7391');
+      const res = await service.verifyPin('client-1', 'job-pin-1', '7391');
 
       expect(res.verified).toBe(true);
       expect(mockPrismaService.jobRequest.update).toHaveBeenCalledWith(
@@ -408,7 +408,7 @@ describe('JobsService (Unit Tests)', () => {
       mockPrismaService.jobRequest.update.mockResolvedValueOnce({ pinAttempts: 3 });
 
       try {
-        await service.verifyPin('worker-user-1', 'job-pin-1', '0000');
+        await service.verifyPin('client-1', 'job-pin-1', '0000');
         expect.unreachable('Debió lanzar BadRequestException');
       } catch (err: any) {
         expect(err).toBeInstanceOf(BadRequestException);
@@ -430,7 +430,7 @@ describe('JobsService (Unit Tests)', () => {
       mockPrismaService.jobRequest.update.mockResolvedValueOnce({ pinAttempts: 5 });
 
       try {
-        await service.verifyPin('worker-user-1', 'job-pin-1', '0000');
+        await service.verifyPin('client-1', 'job-pin-1', '0000');
         expect.unreachable('Debió lanzar BadRequestException');
       } catch (err: any) {
         expect(err).toBeInstanceOf(BadRequestException);
@@ -457,7 +457,7 @@ describe('JobsService (Unit Tests)', () => {
       });
 
       try {
-        await service.verifyPin('worker-user-1', 'job-pin-1', '7391');
+        await service.verifyPin('client-1', 'job-pin-1', '7391');
         expect.unreachable('Debió lanzar BadRequestException');
       } catch (err: any) {
         expect(err).toBeInstanceOf(BadRequestException);
@@ -465,12 +465,11 @@ describe('JobsService (Unit Tests)', () => {
       }
     });
 
-    it('debe rechazar con 403 Forbidden si quien valida NO es el técnico asignado', async () => {
+    it('debe rechazar con 403 Forbidden si quien valida NO es el cliente titular', async () => {
       mockPrismaService.jobRequest.findUnique.mockResolvedValue(jobWithPin);
-      mockPrismaService.workerProfile.findUnique.mockResolvedValue({ id: 'wp-other', userId: 'other-worker' });
 
       await expect(
-        service.verifyPin('other-worker', 'job-pin-1', '7391'),
+        service.verifyPin('worker-user-1', 'job-pin-1', '7391'),
       ).rejects.toThrow(ForbiddenException);
     });
   });
@@ -1183,12 +1182,12 @@ describe('JobsService (Unit Tests)', () => {
     };
 
     describe('findOne - Privacidad y protección de datos', () => {
-      it('el cliente ve su PIN, dirección exacta y teléfono, pero el correo no se expone a terceros', async () => {
+      it('el cliente ve dirección exacta y teléfono, pero no ve el PIN hasta validarlo y el correo no se expone', async () => {
         mockPrismaService.jobRequest.findUnique.mockResolvedValue(jobWithSensitiveData);
 
         const res = await service.findOne('job-sec-101', { id: 'client-1', role: 'CLIENT' });
 
-        expect(res.securityPin).toBe('4821');
+        expect(res.securityPin).toBeNull();
         expect(res.client.address).toBe('Calle San José 456, Int 2B');
         expect(res.client.phone).toBe('979111222');
         expect(res.client.email).toBeUndefined();
@@ -1209,7 +1208,7 @@ describe('JobsService (Unit Tests)', () => {
         expect(res.client.email).toBeUndefined();
       });
 
-      it('el trabajador asignado tras el depósito (EN_CAMINO) ve dirección exacta y teléfono, pero NUNCA el PIN', async () => {
+      it('el trabajador asignado tras el depósito (EN_CAMINO) ve dirección exacta, teléfono y su PIN de llegada', async () => {
         mockPrismaService.jobRequest.findUnique.mockResolvedValue({
           ...jobWithSensitiveData,
           status: JobStatus.EN_CAMINO,
@@ -1217,7 +1216,7 @@ describe('JobsService (Unit Tests)', () => {
 
         const res = await service.findOne('job-sec-101', { id: 'worker-user-1', role: 'WORKER' });
 
-        expect(res.securityPin).toBeNull(); // NUNCA el PIN
+        expect(res.securityPin).toBe('4821');
         expect(res.client.address).toBe('Calle San José 456, Int 2B');
         expect(res.client.phone).toBe('979111222');
         expect(res.client.email).toBeUndefined();
@@ -1593,7 +1592,7 @@ describe('JobsService (Unit Tests)', () => {
         mockPrismaService.jobRequest.update.mockResolvedValueOnce({ pinAttempts: 4 });
 
         await expect(
-          service.verifyPin('worker-u1', 'job-l7b-pin', '0000'),
+          service.verifyPin('client-1', 'job-l7b-pin', '0000'),
         ).rejects.toThrow(BadRequestException);
 
         expect(mockPrismaService.jobRequest.update).toHaveBeenCalledWith(
@@ -1618,7 +1617,7 @@ describe('JobsService (Unit Tests)', () => {
         mockPrismaService.jobRequest.update.mockResolvedValueOnce({ pinAttempts: 1 });
 
         await expect(
-          service.verifyPin('worker-u1', 'job-pin-expired', '0000'),
+          service.verifyPin('client-1', 'job-pin-expired', '0000'),
         ).rejects.toMatchObject({
           response: expect.objectContaining({
             code: 'PIN_INCORRECTO',

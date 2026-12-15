@@ -98,6 +98,13 @@ odd/
 *.env.tmp
 .env.*.tmp
 
+# Android release artifacts & signing
+*.apk
+*.aab
+key.properties
+android/key.properties
+Thumbs.db
+
 # Production Android signing & Firebase config
 android/key.properties
 android/app/google-services.json

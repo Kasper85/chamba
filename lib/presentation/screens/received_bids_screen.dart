@@ -705,6 +705,52 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
     );
   }
 
+  Future<void> _confirmCancelJob() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Cancelar solicitud?'),
+        content: const Text(
+          'Esta solicitud dejará de mostrarse a los técnicos y se cancelará.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('No, mantener'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.sosRed),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text(
+              'Cancelar solicitud',
+              style: TextStyle(color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+
+    final ok = await widget.appState.cancelJob(
+      _currentJob.id,
+      isWorkerDelay: false,
+    );
+    if (!mounted) return;
+    if (ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Solicitud cancelada.')),
+      );
+      Navigator.of(context).pop();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No se pudo cancelar la solicitud en este estado.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final rawBids = _currentJob.bids;
@@ -719,6 +765,13 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
           onPressed: () => Navigator.of(context).pop(),
         ),
         actions: [
+          if (_currentJob.status == JobStatus.searching ||
+              _currentJob.status == JobStatus.negotiating)
+            IconButton(
+              icon: const Icon(Icons.cancel_outlined, color: AppColors.sosRed),
+              tooltip: 'Cancelar solicitud',
+              onPressed: _confirmCancelJob,
+            ),
           IconButton(
             icon: const Icon(Icons.chat_bubble_outline),
             onPressed: () {

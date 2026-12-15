@@ -25,23 +25,32 @@ class AvailableJobsScreen extends StatefulWidget {
 
 class _AvailableJobsScreenState extends State<AvailableJobsScreen> {
   late AppState _appState;
-  String _selectedFilter = 'Todos';
+  late String _selectedFilter;
   bool get _isAvailable => _appState.isWorkerAvailable;
 
-  final List<String> _filters = [
-    'Todos',
-    '🚨 Solo SOS',
-    'Gasfitería',
-    'Electricidad',
-    'Cerrajería',
-    'Pintura',
-    '< 3 km',
-  ];
+  List<String> get _workerSkills => _appState.currentWorkerProfile.skills
+      .where((s) => s.trim().isNotEmpty && s != 'Servicios Generales' && s != 'Mantenimiento')
+      .toList();
+
+  List<String> get _filters {
+    final items = <String>[
+      if (_workerSkills.isNotEmpty) 'Mis oficios',
+      'Todos',
+      '🚨 Solo SOS',
+      '< 3 km',
+      ..._workerSkills,
+    ];
+    if (_workerSkills.isEmpty) {
+      items.addAll(['Gasfitería', 'Electricidad', 'Cerrajería', 'Pintura']);
+    }
+    return items.toSet().toList();
+  }
 
   @override
   void initState() {
     super.initState();
     _appState = widget.appState ?? AppState();
+    _selectedFilter = _workerSkills.isNotEmpty ? 'Mis oficios' : 'Todos';
     _appState.addListener(_onStateUpdate);
   }
 
@@ -67,6 +76,14 @@ class _AvailableJobsScreenState extends State<AvailableJobsScreen> {
 
     final filteredJobs = allJobs.where((j) {
       if (_selectedFilter == 'Todos') return true;
+      if (_selectedFilter == 'Mis oficios') {
+        if (_workerSkills.isEmpty) return true;
+        final cat = j.categoryName.toLowerCase();
+        return _workerSkills.any((s) {
+          final lower = s.toLowerCase();
+          return cat.contains(lower) || lower.contains(cat);
+        });
+      }
       if (_selectedFilter == '🚨 Solo SOS') return j.isSos;
       if (_selectedFilter == '< 3 km') return j.distanceKm <= 3.0;
       return j.categoryName.toLowerCase().contains(_selectedFilter.toLowerCase());

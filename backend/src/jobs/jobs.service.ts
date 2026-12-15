@@ -155,11 +155,15 @@ export class JobsService {
         }
       : job.worker;
 
+    const canSeeSecurityPin =
+      (isAssignedWorker && hasAssignedDeposit) ||
+      (isClient && Boolean(job.isPinVerified));
+
     return {
       ...job,
       client: sanitizedClient,
       worker: sanitizedWorker,
-      securityPin: isClient ? job.securityPin : null,
+      securityPin: canSeeSecurityPin ? job.securityPin : null,
       address: canSeeExactAddress ? job.address : null,
       reference: canSeeExactAddress ? job.reference : null,
     };
@@ -397,7 +401,14 @@ export class JobsService {
         }
       : null;
 
-    const sanitizedSecurityPin = (isClient || isSupport) ? job.securityPin : null;
+    const hasAssignedDeposit =
+      job.status === JobStatus.ACEPTADA || isPostDeposit;
+    const sanitizedSecurityPin =
+      (isAssignedWorker && hasAssignedDeposit) ||
+      isSupport ||
+      (isClient && Boolean(job.isPinVerified))
+        ? job.securityPin
+        : null;
 
     return {
       ...job,
@@ -876,16 +887,8 @@ export class JobsService {
       throw new NotFoundException(`Solicitud ${jobId} no encontrada`);
     }
 
-    let isAssignedWorker = job.worker?.userId === userId || job.workerId === userId;
-    if (!isAssignedWorker) {
-      const profile = await this.prisma.workerProfile.findUnique({ where: { userId } });
-      if (profile && profile.id === job.workerId) {
-        isAssignedWorker = true;
-      }
-    }
-
-    if (!isAssignedWorker) {
-      throw new ForbiddenException('Solo el chambeador asignado puede validar el PIN de esta chamba');
+    if (job.clientId !== userId) {
+      throw new ForbiddenException('Solo el cliente titular puede validar el PIN de ingreso');
     }
 
     await this.assertAndRecordPinAttempt(job, pin);
@@ -898,6 +901,10 @@ export class JobsService {
         pinLockedUntil: null,
       },
     });
+
+    this.eventsGateway?.server
+      ?.to(`job:${jobId}`)
+      .emit('jobPhaseUpdated', { jobId, isPinVerified: true });
 
     return {
       verified: true,
@@ -1095,7 +1102,7 @@ export class JobsService {
         throw new BadRequestException('La foto del después es obligatoria para finalizar el trabajo.');
       }
       updateData.afterPhotoUrl = dto.photoAfter;
-      updateData.autoReleaseAt = new Date(Date.now() + 30 * 60 * 1000);
+      updateData.autoReleaseAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
     }
 
     if (dto.phase === JobStatus.COMPLETADA) {
@@ -1179,18 +1186,18 @@ export class JobsService {
 
   @Cron(CronExpression.EVERY_5_MINUTES)
   async handleAutoReleaseCron() {
-    this.logger.debug('Ejecutando cron de auto-liberación de chambas expiradas (30m)...');
-    return this.autoReleaseExpiredConfirmedJobs(0.5);
+    this.logger.debug('Ejecutando cron de auto-liberación de chambas expiradas (2h)...');
+    return this.autoReleaseExpiredConfirmedJobs(2);
   }
 
   /**
-   * Liberación automática a los 30 minutos sin respuesta ni reclamo (§3, §8 L5, §8 L12).
+   * Liberación automática a las 2 horas sin respuesta ni reclamo (§3, §8 L5, §8 L12).
    * - Libera el pago en garantía con comisión del 8% a través de FinanceService.
    * - Se salta trabajos en estado EN_DISPUTA o con disputas activas.
    * - Es estrictamente idempotente: dos ejecuciones consecutivas NO duplican asientos.
    * - Notifica a ambas partes vía Socket.IO (cliente y chambeador).
    */
-  async autoReleaseExpiredConfirmedJobs(hoursLimit: number = 0.5) {
+  async autoReleaseExpiredConfirmedJobs(hoursLimit: number = 2) {
     const now = new Date();
     const threshold = new Date(Date.now() - hoursLimit * 60 * 60 * 1000);
     const expiredJobs = await this.prisma.jobRequest.findMany({
@@ -1293,7 +1300,7 @@ export class JobsService {
           clientId: job.clientId,
           workerUserId,
           message:
-            'El pago ha sido liberado automáticamente al técnico tras cumplirse los 30 minutos sin reclamo.',
+            'El pago ha sido liberado automáticamente al técnico tras cumplirse las 2 horas sin reclamo.',
           timestamp: new Date().toISOString(),
         });
       }

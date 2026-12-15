@@ -95,6 +95,18 @@ class _ChambaInteractiveMapState extends State<ChambaInteractiveMap>
   Future<void> _detectGpsLocation() async {
     setState(() => _isLoadingGps = true);
     try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Activa el GPS de tu celular para ubicarte en el mapa.'),
+            ),
+          );
+        }
+        return;
+      }
+
       LocationPermission permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
@@ -102,27 +114,47 @@ class _ChambaInteractiveMapState extends State<ChambaInteractiveMap>
 
       if (permission == LocationPermission.always ||
           permission == LocationPermission.whileInUse) {
-        final position = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.high,
-            timeLimit: Duration(seconds: 5),
+        Position? position;
+        try {
+          position = await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.medium,
+              timeLimit: Duration(seconds: 10),
+            ),
+          );
+        } catch (_) {
+          position = await Geolocator.getLastKnownPosition();
+        }
+
+        if (position != null) {
+          final detected = LatLng(position.latitude, position.longitude);
+          _updatePin(detected, 'Ubicación actual GPS');
+          return;
+        }
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Permiso de ubicación denegado. Actívalo en Ajustes.'),
           ),
         );
-        final detected = LatLng(position.latitude, position.longitude);
-        _updatePin(detected, 'Ubicación actual GPS');
-      } else {
-        // Fallback gracefully
-        _updatePin(
-          ChambaInteractiveMap.chiclayoDistricts['Santa Victoria']!,
-          'Santa Victoria, Chiclayo',
+        return;
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No se pudo obtener tu señal GPS actual. Mueve el pin manualmente.'),
+          ),
         );
       }
     } catch (_) {
-      // Offline or emulator without GPS fix
-      _updatePin(
-        ChambaInteractiveMap.chiclayoDistricts['Santa Victoria']!,
-        'Santa Victoria, Chiclayo',
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Error al leer GPS. Mueve el pin manualmente.'),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isLoadingGps = false);
     }

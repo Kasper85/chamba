@@ -1,4 +1,5 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UsersService } from './users.service.js';
 
@@ -7,6 +8,7 @@ describe('UsersService', () => {
   const mockPrisma = {
     user: {
       findUnique: vi.fn(),
+      update: vi.fn(),
       delete: vi.fn(),
     },
     jobRequest: {
@@ -51,5 +53,37 @@ describe('UsersService', () => {
 
     expect(res.success).toBe(true);
     expect(mockPrisma.user.delete).toHaveBeenCalledWith({ where: { id: 'user-1' } });
+  });
+
+  it('rechaza changePassword si la contraseña actual es incorrecta', async () => {
+    const hash = await bcrypt.hash('OldPass123', 10);
+    mockPrisma.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      passwordHash: hash,
+    });
+
+    await expect(
+      service.changePassword('user-1', {
+        currentPassword: 'WrongPassword',
+        newPassword: 'NewPassword1',
+      }),
+    ).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('actualiza passwordHash cuando la contraseña actual es válida', async () => {
+    const hash = await bcrypt.hash('OldPass123', 10);
+    mockPrisma.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      passwordHash: hash,
+    });
+    mockPrisma.user.update.mockResolvedValue({ id: 'user-1' });
+
+    const res = await service.changePassword('user-1', {
+      currentPassword: 'OldPass123',
+      newPassword: 'NewPassword1',
+    });
+
+    expect(res.success).toBe(true);
+    expect(mockPrisma.user.update).toHaveBeenCalledTimes(1);
   });
 });
