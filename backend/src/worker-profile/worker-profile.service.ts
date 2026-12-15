@@ -49,6 +49,7 @@ export class WorkerProfileService {
         specialty: dto.specialty.trim(),
         dni: dto.dni?.trim(),
         isAvailable: dto.isAvailable ?? true,
+        rating: 0,
       },
       omit: { dni: false },
       include: {

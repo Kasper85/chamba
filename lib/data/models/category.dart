@@ -62,5 +62,41 @@ class JobCategory {
       icon: Icons.kitchen,
       description: 'Lavadoras, refrigeradoras y hornos',
     ),
+    JobCategory(
+      id: 'aire_acondicionado',
+      name: 'Aire y Frío',
+      icon: Icons.ac_unit,
+      description: 'Aire acondicionado, ventilación y carga',
+    ),
+    JobCategory(
+      id: 'vidrieria',
+      name: 'Vidriería',
+      icon: Icons.window,
+      description: 'Ventanas, mamparas, espejos y aluminio',
+    ),
+    JobCategory(
+      id: 'jardineria',
+      name: 'Jardinería',
+      icon: Icons.yard,
+      description: 'Poda, césped y áreas verdes',
+    ),
+    JobCategory(
+      id: 'fumigacion',
+      name: 'Fumigación',
+      icon: Icons.pest_control,
+      description: 'Control de plagas y desinfección',
+    ),
+    JobCategory(
+      id: 'soldadura',
+      name: 'Soldadura',
+      icon: Icons.construction,
+      description: 'Rejas, portones y estructuras metálicas',
+    ),
+    JobCategory(
+      id: 'mudanza',
+      name: 'Flete y Mudanza',
+      icon: Icons.local_shipping,
+      description: 'Traslados locales y carga de muebles',
+    ),
   ];
 }

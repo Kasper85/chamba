@@ -1,17 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/chamba_button.dart';
 import '../../data/models/category.dart';
 import '../../data/services/auth_api_service.dart';
 import '../state/app_state.dart';
+import 'app_shell_gate.dart';
 
 class CreateWorkerProfileScreen extends StatefulWidget {
   final AppState appState;
+  final bool redirectToShellOnSave;
 
   const CreateWorkerProfileScreen({
     super.key,
     required this.appState,
+    this.redirectToShellOnSave = false,
   });
 
   @override
@@ -75,7 +79,7 @@ class _CreateWorkerProfileScreenState extends State<CreateWorkerProfileScreen> {
     widget.appState.updateWorkerProfile(updated);
 
     if (widget.appState.authToken != null) {
-      AuthApiService()
+      AuthApiService(apiClient: widget.appState.apiClient)
           .upsertWorkerProfile(
             widget.appState.authToken!,
             bio: _bioController.text.trim(),
@@ -94,7 +98,16 @@ class _CreateWorkerProfileScreenState extends State<CreateWorkerProfileScreen> {
         backgroundColor: AppColors.tertiary,
       ),
     );
-    Navigator.of(context).pop();
+    if (widget.redirectToShellOnSave) {
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(
+          builder: (_) => AppShellGate(appState: widget.appState),
+        ),
+        (route) => false,
+      );
+    } else {
+      Navigator.of(context).pop();
+    }
   }
 
   @override
@@ -148,12 +161,24 @@ class _CreateWorkerProfileScreenState extends State<CreateWorkerProfileScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('DNI (Perú)', style: AppTypography.labelLg),
+                          Text('DNI declarado (Perú)', style: AppTypography.labelLg),
                           const SizedBox(height: 8),
                           TextFormField(
                             controller: _dniController,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(hintText: '8 dígitos'),
+                            maxLength: 8,
+                            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                            decoration: const InputDecoration(
+                              hintText: '8 dígitos',
+                              counterText: '',
+                            ),
+                            validator: (v) {
+                              final value = (v ?? '').trim();
+                              if (!RegExp(r'^\d{8}$').hasMatch(value)) {
+                                return 'DNI de 8 dígitos';
+                              }
+                              return null;
+                            },
                           ),
                         ],
                       ),
@@ -169,7 +194,19 @@ class _CreateWorkerProfileScreenState extends State<CreateWorkerProfileScreen> {
                           TextFormField(
                             controller: _phoneController,
                             keyboardType: TextInputType.phone,
-                            decoration: const InputDecoration(hintText: '9XX XXX XXX'),
+                            maxLength: 9,
+                            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                            decoration: const InputDecoration(
+                              hintText: '9XXXXXXXX',
+                              counterText: '',
+                            ),
+                            validator: (v) {
+                              final value = (v ?? '').trim();
+                              if (!RegExp(r'^9\d{8}$').hasMatch(value)) {
+                                return '9 dígitos (inicia con 9)';
+                              }
+                              return null;
+                            },
                           ),
                         ],
                       ),
@@ -184,6 +221,8 @@ class _CreateWorkerProfileScreenState extends State<CreateWorkerProfileScreen> {
                 TextFormField(
                   controller: _districtController,
                   decoration: const InputDecoration(hintText: 'José Leonardo Ortiz, Chiclayo'),
+                  validator: (v) =>
+                      v == null || v.trim().isEmpty ? 'Ingresa tu distrito en Chiclayo' : null,
                 ),
                 const SizedBox(height: 20),
 

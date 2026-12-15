@@ -15,7 +15,7 @@ class WorkerProfileData {
     this.specialty,
     this.dni,
     this.isAvailable = true,
-    this.rating = 5.0,
+    this.rating = 0.0,
     this.completedJobs = 0,
   });
 
@@ -27,7 +27,7 @@ class WorkerProfileData {
       specialty: json['specialty'] as String?,
       dni: json['dni'] as String?,
       isAvailable: json['isAvailable'] as bool? ?? true,
-      rating: (json['rating'] as num?)?.toDouble() ?? 5.0,
+      rating: (json['rating'] as num?)?.toDouble() ?? 0.0,
       completedJobs: (json['completedJobs'] as num?)?.toInt() ?? 0,
     );
   }

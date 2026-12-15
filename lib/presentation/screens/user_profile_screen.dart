@@ -4,6 +4,7 @@ import '../../core/config/app_config.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/chamba_card.dart';
+import '../../data/models/job_request.dart';
 import '../state/app_state.dart';
 import '../widgets/topup_wallet_sheet.dart';
 import 'notifications_sheet.dart';
@@ -133,9 +134,9 @@ class UserProfileScreen extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: _buildMetricTile(
-                    '${appState.clientAverageRating.toStringAsFixed(1)} ★',
-                    'Calificación',
-                    Icons.star,
+                    '${appState.clientJobs.where((j) => j.status != JobStatus.completed && j.status != JobStatus.cancelled && j.status != JobStatus.refunded).length}',
+                    'En curso',
+                    Icons.pending_actions,
                   ),
                 ),
               ],

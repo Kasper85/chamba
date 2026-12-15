@@ -13,6 +13,18 @@ enum MapDisplayMode {
 }
 
 class ChambaInteractiveMap extends StatefulWidget {
+  // Well-known Chiclayo districts for fast selection
+  static const Map<String, LatLng> chiclayoDistricts = {
+    'Santa Victoria': LatLng(-6.7760, -79.8436),
+    'Chiclayo Centro': LatLng(-6.7714, -79.8409),
+    'La Victoria': LatLng(-6.7892, -79.8423),
+    'J.L. Ortiz': LatLng(-6.7589, -79.8375),
+    'Pimentel': LatLng(-6.8333, -79.9333),
+    'Lambayeque': LatLng(-6.7011, -79.9061),
+    'Reque': LatLng(-6.8656, -79.8186),
+    'Monsefú': LatLng(-6.8775, -79.8722),
+  };
+
   final MapDisplayMode mode;
   final LatLng initialCenter;
   final double initialZoom;
@@ -51,15 +63,6 @@ class _ChambaInteractiveMapState extends State<ChambaInteractiveMap>
   late AnimationController _radarController;
   bool _isLoadingGps = false;
 
-  // Well-known Chiclayo districts for fast selection
-  static const Map<String, LatLng> chiclayoDistricts = {
-    'Santa Victoria': LatLng(-6.7760, -79.8436),
-    'Chiclayo Centro': LatLng(-6.7714, -79.8409),
-    'La Victoria': LatLng(-6.7892, -79.8423),
-    'J.L. Ortiz': LatLng(-6.7589, -79.8375),
-    'Pimentel': LatLng(-6.8333, -79.9333),
-  };
-
   @override
   void initState() {
     super.initState();
@@ -69,6 +72,18 @@ class _ChambaInteractiveMapState extends State<ChambaInteractiveMap>
       vsync: this,
       duration: const Duration(seconds: 2),
     )..repeat();
+  }
+
+  @override
+  void didUpdateWidget(covariant ChambaInteractiveMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialCenter.latitude != widget.initialCenter.latitude ||
+        oldWidget.initialCenter.longitude != widget.initialCenter.longitude) {
+      _currentPin = widget.initialCenter;
+      try {
+        _mapController.move(widget.initialCenter, 15.5);
+      } catch (_) {}
+    }
   }
 
   @override
@@ -97,11 +112,17 @@ class _ChambaInteractiveMapState extends State<ChambaInteractiveMap>
         _updatePin(detected, 'Ubicación actual GPS');
       } else {
         // Fallback gracefully
-        _updatePin(chiclayoDistricts['Santa Victoria']!, 'Santa Victoria, Chiclayo');
+        _updatePin(
+          ChambaInteractiveMap.chiclayoDistricts['Santa Victoria']!,
+          'Santa Victoria, Chiclayo',
+        );
       }
     } catch (_) {
       // Offline or emulator without GPS fix
-      _updatePin(chiclayoDistricts['Santa Victoria']!, 'Santa Victoria, Chiclayo');
+      _updatePin(
+        ChambaInteractiveMap.chiclayoDistricts['Santa Victoria']!,
+        'Santa Victoria, Chiclayo',
+      );
     } finally {
       if (mounted) setState(() => _isLoadingGps = false);
     }
@@ -148,6 +169,14 @@ class _ChambaInteractiveMapState extends State<ChambaInteractiveMap>
               onTap: widget.mode == MapDisplayMode.selectLocation && widget.isInteractive
                   ? (tapPosition, point) {
                       _updatePin(point, 'Ubicación seleccionada');
+                    }
+                  : null,
+              onPositionChanged: widget.mode == MapDisplayMode.selectLocation && widget.isInteractive
+                  ? (camera, hasGesture) {
+                      if (hasGesture) {
+                        setState(() => _currentPin = camera.center);
+                        widget.onLocationChanged?.call(camera.center, 'Ubicación ajustada en mapa');
+                      }
                     }
                   : null,
             ),

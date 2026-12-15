@@ -443,7 +443,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   double get clientAverageRating {
     final ratedJobs =
         clientJobs.where((j) => j.rating != null && j.rating! > 0).toList();
-    if (ratedJobs.isEmpty) return 5.0;
+    if (ratedJobs.isEmpty) return 0.0;
     final total = ratedJobs.map((j) => j.rating!).reduce((a, b) => a + b);
     return double.parse((total / ratedJobs.length).toStringAsFixed(1));
   }

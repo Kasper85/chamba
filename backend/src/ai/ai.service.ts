@@ -68,7 +68,7 @@ export class AiService {
     if (imageUrl && (imageUrl.startsWith('http://') || imageUrl.startsWith('https://'))) {
       try {
         const res = await fetch(imageUrl, {
-          signal: AbortSignal.timeout(2000),
+          signal: AbortSignal.timeout(6000),
         });
         if (res.ok) {
           const arrayBuffer = await res.arrayBuffer();
@@ -88,15 +88,20 @@ export class AiService {
     }
 
     const promptText = `
-Analiza la siguiente evidencia de avería para la plataforma de servicios para el hogar "Chamba" en Perú.
+Analiza la siguiente evidencia de avería para la plataforma de servicios para el hogar "Chamba" en Chiclayo, Perú.
 Descripción proporcionada por el usuario: "${prompt || 'Evaluación de avería visible en la imagen'}"
 Ruta o referencia de imagen: "${imageUrl}"
 
+Reglas de análisis:
+- Describe únicamente lo que se observa en la foto o lo que el cliente explicó; no inventes daños ni sugieras revisiones preventivas genéricas si el elemento luce en buen estado. Si no se distingue una falla clara, indícalo explícitamente en technicalDescription y sugiere confirmar el síntoma antes de comprar repuestos.
+- Para materialsNeeded, incluye solo materiales, repuestos o consumibles reales de reparación (ej. toma doble, cinta aislante, tubo PVC, silicona); nunca pongas herramientas básicas del técnico como "multímetro digital" o "destornillador aislado" salvo que sea indispensable explicarlo aparte.
+- El rango de mano de obra en Chiclayo parte desde S/ 20 como mínimo para visitas o arreglos simples.
+
 Genera un diagnóstico técnico riguroso en formato JSON con:
-1. category: Categoría profesional más apropiada (Gasfitería, Electricidad, Carpintería, Cerrajería, Pintura y Acabados, o Mantenimiento General).
-2. technicalDescription: Descripción técnica detallada de la causa raíz de la avería y solución recomendada.
-3. estimatedPriceRange: Rango de precio estimado de mano de obra en Soles peruanos (PEN) acorde al mercado actual en Lima/Perú (min, max, currency: 'PEN', formatted: 'S/. XX - S/. YY').
-4. materialsNeeded: Lista de materiales, repuestos o consumibles específicos necesarios para realizar la reparación con éxito.
+1. category: Categoría profesional más apropiada (Gasfitería, Electricidad, Cerrajería, Pintura, Limpieza, Carpintería, Albañilería, Línea Blanca, Aire y Frío, Vidriería, Jardinería, Fumigación, Soldadura o Flete y Mudanza).
+2. technicalDescription: Descripción técnica concisa de la falla visible o descrita y la solución recomendada.
+3. estimatedPriceRange: Rango de precio estimado de mano de obra en Soles peruanos (PEN) acorde al mercado de Chiclayo (min >= 20, max, currency: 'PEN', formatted: 'S/. XX - S/. YY').
+4. materialsNeeded: Lista de repuestos o consumibles específicos necesarios (o lista vacía si no se requieren repuestos).
 `.trim();
 
     parts.push({ text: promptText });

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/chamba_button.dart';
@@ -24,7 +25,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _confirmPasswordController = TextEditingController();
   final _phoneController = TextEditingController();
   final _customDistrictController = TextEditingController();
-  String _selectedDistrict = 'Lima - Miraflores';
+  String _selectedDistrict = 'Chiclayo - Santa Victoria';
 
   late final AuthApiService _authApi =
       AuthApiService(apiClient: widget.appState.apiClient);
@@ -33,54 +34,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _obscureConfirm = true;
   String? _errorMessage;
 
-  String get _effectiveDistrict => _selectedDistrict == 'Otra ciudad o distrito del Perú'
+  String get _effectiveDistrict => _selectedDistrict == 'Otro distrito de Chiclayo'
       ? (_customDistrictController.text.trim().isNotEmpty
           ? _customDistrictController.text.trim()
-          : 'Perú')
+          : 'Chiclayo')
       : _selectedDistrict;
 
   final List<String> _districts = [
-    'Lima - Miraflores',
-    'Lima - San Isidro',
-    'Lima - Santiago de Surco',
-    'Lima - San Borja',
-    'Lima - Los Olivos',
-    'Lima - San Miguel',
-    'Lima - Magdalena del Mar',
-    'Lima - Jesús María',
-    'Lima - La Molina',
-    'Lima - San Juan de Lurigancho',
-    'Lima - Comas',
-    'Lima - Chorrillos',
-    'Callao - Bellavista',
     'Chiclayo - Santa Victoria',
     'Chiclayo - Centro',
     'Chiclayo - La Victoria',
     'Chiclayo - José Leonardo Ortiz',
     'Chiclayo - Pimentel',
-    'Lambayeque - Centro',
-    'Ferreñafe',
-    'Trujillo - Centro',
-    'Trujillo - Víctor Larco',
-    'Trujillo - Huanchaco',
-    'Arequipa - Centro',
-    'Arequipa - Yanahuara',
-    'Arequipa - Cayma',
-    'Piura - Centro',
-    'Piura - Castilla',
-    'Cusco - Centro',
-    'Cusco - Wanchaq',
-    'Huancayo - Centro',
-    'Chimbote',
-    'Huaraz',
-    'Ica - Centro',
-    'Tacna - Centro',
-    'Iquitos - Centro',
-    'Tarapoto',
-    'Cajamarca - Centro',
-    'Puno - Centro',
-    'Pucallpa',
-    'Otra ciudad o distrito del Perú',
+    'Chiclayo - Lambayeque',
+    'Chiclayo - Reque',
+    'Chiclayo - Monsefú',
+    'Chiclayo - Ferreñafe',
+    'Otro distrito de Chiclayo',
   ];
 
   @override
@@ -281,25 +251,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       TextFormField(
                         controller: _phoneController,
                         keyboardType: TextInputType.phone,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(9),
+                        ],
                         decoration: InputDecoration(
                           hintText: '974000000',
+                          helperText: '9 dígitos, empezando con 9',
                           prefixIcon: const Icon(Icons.phone_outlined, color: AppColors.muted),
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                           contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
                         ),
                         validator: (val) {
                           final digits = (val ?? '').replaceAll(RegExp(r'\D'), '');
-                          if (digits.length < 9) {
-                            return 'Ingresa un número de celular válido (mín. 9 dígitos)';
+                          if (!RegExp(r'^9\d{8}$').hasMatch(digits)) {
+                            return 'Ingresa un celular peruano válido (9 dígitos, inicia con 9)';
                           }
                           return null;
                         },
                       ),
                       const SizedBox(height: 16),
 
-                      // Distrito / Cobertura Nacional
+                      // Distrito en Chiclayo
                       Text(
-                        'Ciudad / Distrito (Cobertura Nacional)',
+                        'Distrito en Chiclayo',
                         style: AppTypography.labelSm.copyWith(
                           fontWeight: FontWeight.w700,
                           color: AppColors.neutral,
@@ -328,20 +303,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ),
                         ),
                       ),
-                      if (_selectedDistrict == 'Otra ciudad o distrito del Perú') ...[
+                      if (_selectedDistrict == 'Otro distrito de Chiclayo') ...[
                         const SizedBox(height: 8),
                         TextFormField(
                           controller: _customDistrictController,
                           decoration: InputDecoration(
-                            hintText: 'Ingresa tu ciudad y distrito (ej. Ayacucho - Huamanga)',
+                            hintText: 'Escribe tu distrito en Lambayeque',
                             prefixIcon: const Icon(Icons.edit_location_alt_outlined, color: AppColors.muted),
                             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                             contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
                           ),
                           validator: (value) {
-                            if (_selectedDistrict == 'Otra ciudad o distrito del Perú' &&
+                            if (_selectedDistrict == 'Otro distrito de Chiclayo' &&
                                 (value == null || value.trim().isEmpty)) {
-                              return 'Por favor ingresa tu ciudad o distrito';
+                              return 'Por favor ingresa tu distrito';
                             }
                             return null;
                           },

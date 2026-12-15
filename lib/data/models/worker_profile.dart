@@ -130,7 +130,7 @@ class WorkerProfile {
       userId: json['userId'] as String?,
       name: fullName,
       avatarInitials: _extractInitials(fullName),
-      rating: (json['rating'] as num?)?.toDouble() ?? 5.0,
+      rating: (json['rating'] as num?)?.toDouble() ?? 0.0,
       completedJobs: (json['completedJobs'] as num?)?.toInt() ?? 0,
       isVerified: false,
       skills: skillsList,

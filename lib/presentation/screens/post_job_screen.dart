@@ -58,6 +58,7 @@ class _PostJobScreenState extends State<PostJobScreen> {
   String? _aiPriceRange;
   bool _isPublishing = false;
   bool _hasConfirmedPriceDeviation = false;
+  List<Map<String, dynamic>> _savedAddresses = [];
 
   final List<String> _urgencyOptions = [
     'Emergencia SOS (<30 min)',
@@ -82,6 +83,31 @@ class _PostJobScreenState extends State<PostJobScreen> {
       _titleController.text = 'Reparación de ${_selectedCategory.name.toLowerCase()}';
     }
     _restoreOfflineDraft();
+    _loadSavedAddresses();
+  }
+
+  Future<void> _loadSavedAddresses() async {
+    final token = widget.appState.authToken;
+    if (token == null) return;
+    try {
+      final list = await widget.appState.profileApi.listAddresses(token: token);
+      if (mounted && list.isNotEmpty) {
+        setState(() => _savedAddresses = list);
+      }
+    } catch (_) {}
+  }
+
+  void _syncPinFromAddressText(String text) {
+    final lower = text.toLowerCase();
+    for (final entry in ChambaInteractiveMap.chiclayoDistricts.entries) {
+      if (lower.contains(entry.key.toLowerCase())) {
+        setState(() {
+          _selectedLat = entry.value.latitude;
+          _selectedLng = entry.value.longitude;
+        });
+        return;
+      }
+    }
   }
 
   Future<void> _saveDraft({bool pendingCameraRecovery = false}) async {
@@ -967,9 +993,43 @@ class _PostJobScreenState extends State<PostJobScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Mueve el marcador o pulsa el botón GPS para ubicar tu domicilio con precisión:',
+                  'Selecciona una dirección guardada, escribe tu dirección o mueve el mapa/pin con el dedo:',
                   style: AppTypography.labelSm.copyWith(color: AppColors.muted),
                 ),
+                if (_savedAddresses.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: _savedAddresses.map((addr) {
+                        final label = addr['label']?.toString() ?? 'Dirección';
+                        final address = addr['address']?.toString() ?? '';
+                        final district = addr['district']?.toString() ?? 'Chiclayo';
+                        final lat = (addr['latitude'] as num?)?.toDouble();
+                        final lng = (addr['longitude'] as num?)?.toDouble();
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ActionChip(
+                            avatar: const Icon(Icons.bookmark_outline, size: 16),
+                            label: Text('$label ($district)'),
+                            onPressed: () {
+                              setState(() {
+                                if (address.isNotEmpty) _addressController.text = address;
+                                _districtController.text = district;
+                                if (lat != null && lng != null) {
+                                  _selectedLat = lat;
+                                  _selectedLng = lng;
+                                } else {
+                                  _syncPinFromAddressText('$address $district');
+                                }
+                              });
+                            },
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 ChambaInteractiveMap(
                   mode: MapDisplayMode.selectLocation,
@@ -999,6 +1059,7 @@ class _PostJobScreenState extends State<PostJobScreen> {
                           const SizedBox(height: 8),
                           TextFormField(
                             controller: _districtController,
+                            onChanged: _syncPinFromAddressText,
                             decoration: const InputDecoration(
                               hintText: 'Santa Victoria / Chiclayo',
                             ),
@@ -1019,6 +1080,7 @@ class _PostJobScreenState extends State<PostJobScreen> {
                           const SizedBox(height: 8),
                           TextFormField(
                             controller: _addressController,
+                            onChanged: _syncPinFromAddressText,
                             decoration: const InputDecoration(
                               hintText: 'Calle y número',
                             ),

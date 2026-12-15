@@ -192,8 +192,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       TextFormField(
                         controller: _emailController,
                         keyboardType: TextInputType.emailAddress,
+                        maxLength: 100,
                         decoration: InputDecoration(
                           hintText: 'ejemplo@correo.pe',
+                          counterText: '',
                           prefixIcon: const Icon(Icons.email_outlined, color: AppColors.muted),
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                           contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
@@ -221,8 +223,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       TextFormField(
                         controller: _passwordController,
                         obscureText: _obscurePassword,
+                        maxLength: 64,
                         decoration: InputDecoration(
                           hintText: '••••••••',
+                          helperText: 'Mínimo 6 caracteres (sin espacios)',
+                          counterText: '',
                           prefixIcon: const Icon(Icons.lock_outline, color: AppColors.muted),
                           suffixIcon: IconButton(
                             icon: Icon(
@@ -237,6 +242,12 @@ class _LoginScreenState extends State<LoginScreen> {
                         validator: (value) {
                           if (value == null || value.isEmpty) {
                             return 'Por favor ingresa tu contraseña';
+                          }
+                          if (value.contains(' ')) {
+                            return 'La contraseña no debe contener espacios';
+                          }
+                          if (value.length < 6) {
+                            return 'Debe tener al menos 6 caracteres';
                           }
                           return null;
                         },

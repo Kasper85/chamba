@@ -6,6 +6,7 @@ import '../../core/widgets/chamba_button.dart';
 import '../../core/widgets/chamba_badge.dart';
 import '../state/app_state.dart';
 import 'app_shell_gate.dart';
+import 'create_worker_profile_screen.dart';
 
 class RoleSelectionScreen extends StatefulWidget {
   final AppState? appState;
@@ -140,9 +141,18 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                         onPressed: () {
                           final state = widget.appState ?? AppState();
                           state.switchRole(_selectedRole);
+                          final needsWorkerSetup =
+                              _selectedRole == UserRole.worker &&
+                                  state.currentUser != null &&
+                                  state.currentUser!.workerProfile == null;
                           Navigator.of(context).pushAndRemoveUntil(
                             MaterialPageRoute(
-                              builder: (_) => AppShellGate(appState: state),
+                              builder: (_) => needsWorkerSetup
+                                  ? CreateWorkerProfileScreen(
+                                      appState: state,
+                                      redirectToShellOnSave: true,
+                                    )
+                                  : AppShellGate(appState: state),
                             ),
                             (route) => false,
                           );

@@ -99,7 +99,7 @@ model WorkerProfile {
   specialty     String?
   dni           String?
   isAvailable   Boolean  @default(true) @map("is_available")
-  rating        Float    @default(5.0)
+  rating        Float    @default(0.0)
   completedJobs Int      @default(0) @map("completed_jobs")
   incidentsCount Int     @default(0) @map("incidents_count")
   location      Unsupported("geometry(Point, 4326)")?

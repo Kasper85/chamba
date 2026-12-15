@@ -190,10 +190,46 @@ class _AvailableJobsScreenState extends State<AvailableJobsScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Radio: ${_appState.currentWorkerProfile.serviceRadiusKm} km • ${_appState.currentWorkerProfile.rating} ⭐ (${_appState.currentWorkerProfile.completedJobs} chambas)',
+                              'Radio: ${_appState.currentWorkerProfile.serviceRadiusKm} km • ${_appState.currentWorkerProfile.rating > 0 ? "${_appState.currentWorkerProfile.rating} ⭐" : "Sin calificaciones"} (${_appState.currentWorkerProfile.completedJobs} chambas)',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTypography.labelSm.copyWith(color: Colors.white70),
+                            ),
+                            const SizedBox(height: 4),
+                            InkWell(
+                              onTap: () async {
+                                final ok = await _appState.syncWorkerLocation(tryGps: true);
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      ok
+                                          ? '📍 Ubicación GPS actualizada (${_appState.userLatitude.toStringAsFixed(4)}, ${_appState.userLongitude.toStringAsFixed(4)})'
+                                          : '📍 No se pudo obtener GPS; verifica permisos de ubicación.',
+                                    ),
+                                    behavior: SnackBarBehavior.floating,
+                                  ),
+                                );
+                              },
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.my_location, size: 13, color: Colors.white70),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      'GPS: ${_appState.userLatitude.toStringAsFixed(3)}, ${_appState.userLongitude.toStringAsFixed(3)} • Actualizar',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.labelSm.copyWith(
+                                        color: Colors.white,
+                                        decoration: TextDecoration.underline,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ),

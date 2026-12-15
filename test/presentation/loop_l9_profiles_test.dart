@@ -98,9 +98,21 @@ void main() {
         findsOneWidget,
       );
 
-      // Calificación promedio calculada
-      expect(find.text('${appState.clientAverageRating.toStringAsFixed(1)} ★'), findsOneWidget);
-      expect(find.text('Calificación'), findsOneWidget);
+      // Solicitudes en curso calculadas (en modo cliente no se muestra calificación fija de 5★)
+      final enCursoFinder = find.ancestor(
+        of: find.text('En curso'),
+        matching: find.byType(Container),
+      );
+      expect(
+        find.descendant(
+          of: enCursoFinder,
+          matching: find.text(
+            '${appState.clientJobs.where((j) => j.status != JobStatus.completed && j.status != JobStatus.cancelled && j.status != JobStatus.refunded).length}',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('En curso'), findsOneWidget);
     });
 
     testWidgets('Botón Direcciones Frecuentes abre modal con direcciones de Chiclayo', (WidgetTester tester) async {
