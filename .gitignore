@@ -98,7 +98,8 @@ odd/
 *.env.tmp
 .env.*.tmp
 
-# Production Android signing
+# Production Android signing & Firebase config
 android/key.properties
+android/app/google-services.json
 # Local AI runtime state
 .atl/

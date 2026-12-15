@@ -16,7 +16,7 @@
   <a href="https://aistudio.google.com"><img src="https://img.shields.io/badge/AI-Gemini%202.5%20Flash-8E75C2?logo=google&logoColor=white" alt="Gemini AI"></a>
   <a href="https://www.cloudflare.com/products/r2/"><img src="https://img.shields.io/badge/Storage-Cloudflare%20R2%20(S3)-F38020?logo=cloudflare&logoColor=white" alt="Cloudflare R2"></a>
   <img src="https://img.shields.io/badge/Flutter%20Tests-133%20Passed-237553?logo=checkmarx&logoColor=white" alt="Flutter Tests">
-  <img src="https://img.shields.io/badge/Backend%20Tests-150%20Passed-237553?logo=vitest&logoColor=white" alt="Backend Tests">
+  <img src="https://img.shields.io/badge/Backend%20Tests-181%20Passed-237553?logo=vitest&logoColor=white" alt="Backend Tests">
   <img src="https://img.shields.io/badge/License-MIT-B84A1C" alt="License">
 </p>
 

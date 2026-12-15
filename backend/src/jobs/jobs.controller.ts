@@ -15,7 +15,6 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { CreateJobDto } from './dto/create-job.dto.js';
 import { CreateBidDto } from './dto/create-bid.dto.js';
 import { CounterBidDto } from './dto/counter-bid.dto.js';
-import { AcceptBidDto } from './dto/accept-bid.dto.js';
 import { VerifyPinDto } from './dto/verify-pin.dto.js';
 import { FindJobsDto } from './dto/find-jobs.dto.js';
 import { UpdateJobPhaseDto } from './dto/update-job-phase.dto.js';
