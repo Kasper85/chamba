@@ -130,6 +130,16 @@ class _RatingReceiptScreenState extends State<RatingReceiptScreen> {
               isLoading: _isSubmitting,
               onPressed: _handleSubmitRating,
             ),
+            const SizedBox(height: 8),
+            Center(
+              child: TextButton(
+                onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+                child: Text(
+                  'Omitir calificación y cerrar',
+                  style: AppTypography.labelMd.copyWith(color: AppColors.muted),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -300,7 +310,8 @@ class _RatingReceiptScreenState extends State<RatingReceiptScreen> {
           _buildReceiptRow('Distrito:', widget.job.district),
           _buildReceiptRow('Precio acordado (P):', 'S/ ${agreedPrice.toStringAsFixed(2)}'),
           _buildReceiptRow('Tarifa de servicio (plataforma):', 'S/ ${serviceFee.toStringAsFixed(2)}'),
-          _buildReceiptRow('Comisión del 8% (deducida al técnico):', '- S/ ${commission.toStringAsFixed(2)}'),
+          if (!isClient)
+            _buildReceiptRow('Comisión del 8% (deducida al técnico):', '- S/ ${commission.toStringAsFixed(2)}'),
           if (_tipAmount > 0)
             _buildReceiptRow('Propina opcional (100% técnico):', '+ S/ ${_tipAmount.toStringAsFixed(2)}'),
           const Divider(height: 20),

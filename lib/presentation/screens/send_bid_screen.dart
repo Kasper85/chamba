@@ -34,9 +34,7 @@ class SendBidScreen extends StatefulWidget {
 class _SendBidScreenState extends State<SendBidScreen> with SingleTickerProviderStateMixin {
   late double _proposedAmount;
   int _selectedEtaMinutes = 25;
-  final _messageController = TextEditingController(
-    text: 'Tengo las herramientas y repuestos listos. Puedo salir de inmediato.',
-  );
+  final _messageController = TextEditingController();
   bool _isSubmitting = false;
   bool _hasConfirmedPriceDeviation = false;
 
@@ -914,6 +912,11 @@ class _SendBidScreenState extends State<SendBidScreen> with SingleTickerProvider
                     onSelected: (val) {
                       setState(() {
                         if (val) {
+                          if (chipLabel == 'Incluye materiales') {
+                            _selectedInclusions.remove('Solo mano de obra');
+                          } else if (chipLabel == 'Solo mano de obra') {
+                            _selectedInclusions.remove('Incluye materiales');
+                          }
                           _selectedInclusions.add(chipLabel);
                         } else {
                           _selectedInclusions.remove(chipLabel);

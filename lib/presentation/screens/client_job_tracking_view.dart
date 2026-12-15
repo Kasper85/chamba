@@ -333,7 +333,7 @@ class _ClientJobTrackingViewState extends State<ClientJobTrackingView> {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Revisa las fotos del Antes y Después. Si todo está conforme, confirma para liberar el pago en garantía. Tienes 24 h de plazo.',
+                            'Revisa las fotos del Antes y Después. Si todo está conforme, confirma para liberar el pago en garantía. Tienes 30 min de plazo.',
                             style: AppTypography.bodyMd.copyWith(color: AppColors.neutral),
                           ),
                           const SizedBox(height: 16),
@@ -673,7 +673,7 @@ class _ClientJobTrackingViewState extends State<ClientJobTrackingView> {
           Text(
             _job.isPinVerified
                 ? '✅ El especialista validó el código correcto. La intervención está autorizada y asegurada.'
-                : 'Pídele este código al técnico en tu puerta antes de dejarlo pasar. No permitas el ingreso sin verificarlo.',
+                : 'Muéstrale o díctale este código al técnico en tu puerta para autorizar su ingreso.',
             style: AppTypography.bodyMd.copyWith(
               color: Colors.white.withValues(alpha: 0.9),
               fontSize: 12.5,

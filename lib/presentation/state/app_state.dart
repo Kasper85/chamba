@@ -759,16 +759,21 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<JobRequest?> acceptBid({
     required String jobId,
     required String bidId,
-  }) =>
-      jobsState.acceptBid(
-        jobId: jobId,
-        bidId: bidId,
-        senderId: authState.currentUser?.id ?? 'client-1',
-        senderName: authState.clientName,
-        token: authState.authToken,
-        onChatMessage: chatState.addMessage,
-        onNotification: chatState.addNotification,
-      );
+  }) async {
+    final accepted = await jobsState.acceptBid(
+      jobId: jobId,
+      bidId: bidId,
+      senderId: authState.currentUser?.id ?? 'client-1',
+      senderName: authState.clientName,
+      token: authState.authToken,
+      onChatMessage: chatState.addMessage,
+      onNotification: chatState.addNotification,
+    );
+    if (accepted != null && !authState.useMockData && authState.authToken != null) {
+      await walletState.fetchWallet(token: authState.authToken);
+    }
+    return accepted;
+  }
 
   Future<bool> verifyJobPin({
     required String jobId,

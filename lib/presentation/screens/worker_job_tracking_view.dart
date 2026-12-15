@@ -861,7 +861,7 @@ class _WorkerJobTrackingViewState extends State<WorkerJobTrackingView> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Fotos del Antes y Después enviadas al cliente. El cliente tiene un plazo de 24 h para liberar el pago en garantía. Si no hay reclamo dentro del plazo, los fondos se liberan automáticamente.',
+                'Fotos del Antes y Después enviadas al cliente. El cliente tiene un plazo de 30 min para liberar el pago en garantía. Si no hay reclamo dentro del plazo, los fondos se liberan automáticamente.',
                 style: AppTypography.bodyMd.copyWith(color: AppColors.neutral),
               ),
             ],

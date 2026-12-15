@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
-import '../../core/config/app_config.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/chamba_button.dart';
@@ -47,6 +46,7 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
   // Voice Note Playback state
   AudioPlayer? _audioPlayer;
   StreamSubscription<void>? _playerCompleteSub;
+  StreamSubscription<Duration>? _playerPosSub;
   String? _currentlyPlayingBidId;
   int _playbackSecond = 0;
   Timer? _playbackTimer;
@@ -74,6 +74,7 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
     widget.appState.leaveJobRoom(_currentJob.id);
     _playbackTimer?.cancel();
     _playerCompleteSub?.cancel();
+    _playerPosSub?.cancel();
     _audioPlayer?.dispose();
     widget.appState.removeListener(_onStateUpdate);
     super.dispose();
@@ -107,6 +108,13 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
     _audioPlayer ??= AudioPlayer();
     await _audioPlayer!.stop();
     _playerCompleteSub?.cancel();
+    _playerPosSub?.cancel();
+
+    setState(() {
+      _currentlyPlayingBidId = bid.id;
+      _playbackSecond = 0;
+    });
+
     _playerCompleteSub = _audioPlayer!.onPlayerComplete.listen((_) {
       _playbackTimer?.cancel();
       if (mounted) {
@@ -117,23 +125,16 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
       }
     });
 
+    _playerPosSub = _audioPlayer!.onPositionChanged.listen((pos) {
+      if (!mounted || _currentlyPlayingBidId != bid.id) return;
+      final secs = pos.inSeconds;
+      if (secs != _playbackSecond) {
+        setState(() => _playbackSecond = secs);
+      }
+    });
+
     try {
       await _audioPlayer!.play(UrlSource(url));
-      if (!mounted) return;
-      setState(() {
-        _currentlyPlayingBidId = bid.id;
-        _playbackSecond = 0;
-      });
-      final totalDuration = bid.voiceDurationSeconds > 0 ? bid.voiceDurationSeconds : 15;
-      _playbackTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-        if (!mounted) {
-          timer.cancel();
-          return;
-        }
-        if (_playbackSecond < totalDuration) {
-          setState(() => _playbackSecond++);
-        }
-      });
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -198,12 +199,6 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
         subtitle: 'Cargo con tarjeta y custodia Escrow',
         icon: Icons.credit_card,
       ),
-      (
-        id: 'efectivo',
-        title: 'Efectivo',
-        subtitle: 'Pago directo al finalizar · Sin custodia Escrow',
-        icon: Icons.payments_outlined,
-      ),
     ];
 
     showModalBottomSheet(
@@ -213,9 +208,6 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
-            final isCash = selectedMethod == 'efectivo';
-            final effectiveFee = isCash ? 0.0 : serviceFee;
-            final effectiveTotal = agreedPrice + effectiveFee;
             final methodLabel = methods
                 .firstWhere((m) => m.id == selectedMethod)
                 .title;
@@ -251,10 +243,8 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
                               color: AppColors.primary.withValues(alpha: 0.1),
                               shape: BoxShape.circle,
                             ),
-                            child: Icon(
-                              isCash
-                                  ? Icons.payments_outlined
-                                  : Icons.shield_outlined,
+                            child: const Icon(
+                              Icons.shield_outlined,
                               color: AppColors.primary,
                               size: 24,
                             ),
@@ -265,9 +255,7 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  isCash
-                                      ? 'Confirmar Pago en Efectivo'
-                                      : 'Pago en Garantía (Escrow)',
+                                  'Pago en Garantía (Escrow)',
                                   style: AppTypography.headlineSm.copyWith(
                                     fontWeight: FontWeight.w800,
                                     color: AppColors.primary,
@@ -275,9 +263,7 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
                                   ),
                                 ),
                                 Text(
-                                  isCash
-                                      ? 'Pagas directo al técnico al terminar'
-                                      : 'Custodia 100% segura hasta tu conformidad',
+                                  'Custodia 100% segura hasta tu conformidad',
                                   style: AppTypography.labelSm
                                       .copyWith(color: AppColors.muted),
                                 ),
@@ -407,7 +393,7 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
                                       .copyWith(color: AppColors.muted),
                                 ),
                                 Text(
-                                  'S/ ${effectiveFee.toStringAsFixed(2)}',
+                                  'S/ ${serviceFee.toStringAsFixed(2)}',
                                   style: AppTypography.bodyMd.copyWith(
                                     fontWeight: FontWeight.w600,
                                     color: AppColors.muted,
@@ -427,9 +413,7 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    isCash
-                                        ? 'Total a pagar al finalizar:'
-                                        : 'Total a retener en garantía:',
+                                    'Total a retener en garantía:',
                                     style: AppTypography.bodyLgMedium.copyWith(
                                       fontWeight: FontWeight.w800,
                                       color: AppColors.primary,
@@ -437,7 +421,7 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
                                   ),
                                 ),
                                 Text(
-                                  'S/ ${effectiveTotal.toStringAsFixed(2)}',
+                                  'S/ ${totalEscrow.toStringAsFixed(2)}',
                                   style: AppTypography.headlineSm.copyWith(
                                     fontWeight: FontWeight.w900,
                                     color: AppColors.secondary,
@@ -458,35 +442,25 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
                           vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: isCash
-                              ? const Color(0xFFFFFBEB)
-                              : const Color(0xFFEFF6FF),
+                          color: const Color(0xFFEFF6FF),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: isCash
-                                ? const Color(0xFFFDE68A)
-                                : const Color(0xFFBFDBFE),
+                            color: const Color(0xFFBFDBFE),
                           ),
                         ),
                         child: Row(
                           children: [
-                            Icon(
+                            const Icon(
                               Icons.info_outline,
                               size: 16,
-                              color: isCash
-                                  ? const Color(0xFFB45309)
-                                  : const Color(0xFF1D4ED8),
+                              color: Color(0xFF1D4ED8),
                             ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                isCash
-                                    ? 'Pago en Efectivo · Sin custodia Escrow · Recuerda confirmar al técnico al terminar.'
-                                    : 'Pago con $methodLabel · S/ ${agreedPrice.toStringAsFixed(0)} + S/ 2 tarifa = S/ ${totalEscrow.toStringAsFixed(0)}',
+                                'Pago con $methodLabel · S/ ${agreedPrice.toStringAsFixed(0)} + S/ 2 tarifa = S/ ${totalEscrow.toStringAsFixed(0)}',
                                 style: AppTypography.labelSm.copyWith(
-                                  color: isCash
-                                      ? const Color(0xFF92400E)
-                                      : const Color(0xFF1E40AF),
+                                  color: const Color(0xFF1E40AF),
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -497,28 +471,29 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
                       const SizedBox(height: 20),
 
                       ChambaButton(
-                        label: isCash
-                            ? 'Confirmar en Efectivo S/ ${effectiveTotal.toStringAsFixed(2)}'
+                        label: selectedMethod == 'yape_plin'
+                            ? 'Pagar con Yape / Plin S/ ${totalEscrow.toStringAsFixed(2)}'
                             : 'Confirmar y Retener S/ ${totalEscrow.toStringAsFixed(2)}',
-                        leadingIcon: isCash
-                            ? Icons.payments_outlined
+                        leadingIcon: selectedMethod == 'yape_plin'
+                            ? Icons.qr_code_2
                             : Icons.lock_outline,
                         onPressed: () async {
-                          if (isCash && !AppConfig.useMockData) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'En el servidor actual debes confirmar con Saldo CHAMBA, Yape/Plin o Tarjeta para activar la garantía Escrow.',
-                                ),
-                              ),
-                            );
-                            return;
-                          }
                           Navigator.of(ctx).pop();
+                          final available = widget.appState.walletSummary?.availableBalance ?? 0.0;
+                          if ((selectedMethod == 'yape_plin' || selectedMethod == 'tarjeta') &&
+                              available < totalEscrow) {
+                            final missing = totalEscrow - available;
+                            final toppedUp = await showTopupWalletSheet(
+                              context,
+                              appState: widget.appState,
+                              missingAmount: missing,
+                            );
+                            if (!toppedUp || !mounted) return;
+                          }
                           await _executeAcceptAndHold(
                             bid,
                             agreedPrice,
-                            effectiveTotal,
+                            totalEscrow,
                           );
                         },
                       ),

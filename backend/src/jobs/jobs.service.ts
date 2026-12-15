@@ -1095,7 +1095,7 @@ export class JobsService {
         throw new BadRequestException('La foto del después es obligatoria para finalizar el trabajo.');
       }
       updateData.afterPhotoUrl = dto.photoAfter;
-      updateData.autoReleaseAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      updateData.autoReleaseAt = new Date(Date.now() + 30 * 60 * 1000);
     }
 
     if (dto.phase === JobStatus.COMPLETADA) {
@@ -1179,18 +1179,18 @@ export class JobsService {
 
   @Cron(CronExpression.EVERY_5_MINUTES)
   async handleAutoReleaseCron() {
-    this.logger.debug('Ejecutando cron de auto-liberación de chambas expiradas (24h)...');
-    return this.autoReleaseExpiredConfirmedJobs(24);
+    this.logger.debug('Ejecutando cron de auto-liberación de chambas expiradas (30m)...');
+    return this.autoReleaseExpiredConfirmedJobs(0.5);
   }
 
   /**
-   * Liberación automática a las 24 h sin respuesta ni reclamo (§3, §8 L5, §8 L12).
+   * Liberación automática a los 30 minutos sin respuesta ni reclamo (§3, §8 L5, §8 L12).
    * - Libera el pago en garantía con comisión del 8% a través de FinanceService.
    * - Se salta trabajos en estado EN_DISPUTA o con disputas activas.
    * - Es estrictamente idempotente: dos ejecuciones consecutivas NO duplican asientos.
    * - Notifica a ambas partes vía Socket.IO (cliente y chambeador).
    */
-  async autoReleaseExpiredConfirmedJobs(hoursLimit: number = 24) {
+  async autoReleaseExpiredConfirmedJobs(hoursLimit: number = 0.5) {
     const now = new Date();
     const threshold = new Date(Date.now() - hoursLimit * 60 * 60 * 1000);
     const expiredJobs = await this.prisma.jobRequest.findMany({
@@ -1293,7 +1293,7 @@ export class JobsService {
           clientId: job.clientId,
           workerUserId,
           message:
-            'El pago ha sido liberado automáticamente al técnico tras cumplirse las 24 horas sin reclamo.',
+            'El pago ha sido liberado automáticamente al técnico tras cumplirse los 30 minutos sin reclamo.',
           timestamp: new Date().toISOString(),
         });
       }

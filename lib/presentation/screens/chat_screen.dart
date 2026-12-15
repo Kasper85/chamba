@@ -233,7 +233,24 @@ class _ChatScreenState extends State<ChatScreen> {
                   top: BorderSide(color: Color(0x14202D33), width: 1),
                 ),
               ),
-              child: currentJob.workerId == null
+              child: (currentJob.status == JobStatus.completed ||
+                      currentJob.status == JobStatus.cancelled ||
+                      currentJob.status == JobStatus.refunded)
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.archive_outlined, size: 16, color: AppColors.muted),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Chat archivado · Esta chamba ha finalizado.',
+                            style: AppTypography.labelSm.copyWith(color: AppColors.muted),
+                          ),
+                        ],
+                      ),
+                    )
+                  : currentJob.workerId == null
                   ? Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: Text(

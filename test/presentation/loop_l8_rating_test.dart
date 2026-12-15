@@ -69,8 +69,9 @@ void main() {
       expect(find.text('S/ 100.00'), findsOneWidget);
       expect(find.text('Tarifa de servicio (plataforma):'), findsOneWidget);
       expect(find.text('S/ 2.00'), findsOneWidget);
-      expect(find.text('Comisión del 8% (deducida al técnico):'), findsOneWidget);
-      expect(find.text('- S/ 8.00'), findsOneWidget);
+      // En modo cliente no se muestra la comisión interna del 8% deducida al técnico
+      expect(find.text('Comisión del 8% (deducida al técnico):'), findsNothing);
+      expect(find.text('- S/ 8.00'), findsNothing);
 
       // Total cliente sin propina inicial = 100 + 2 = 102
       expect(find.text('Total abonado por cliente:'), findsOneWidget);

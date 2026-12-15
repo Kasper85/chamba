@@ -418,17 +418,6 @@ class WorkerProfileScreen extends StatelessWidget {
             ),
             _buildOptionTile(
               context,
-              icon: Icons.settings_outlined,
-              title: 'Configuración',
-              subtitle: 'Privacidad, cuenta y preferencias',
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => SettingsScreen(appState: appState)),
-                );
-              },
-            ),
-            _buildOptionTile(
-              context,
               icon: Icons.help_outline_rounded,
               title: 'Ayuda y Soporte',
               subtitle: 'Tickets de ayuda y atención al usuario',
