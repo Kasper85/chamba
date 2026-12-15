@@ -222,4 +222,11 @@ class AuthApiService {
       message: body['message'] as String?,
     );
   }
+
+  Future<void> deleteAccount(String token) async {
+    await _apiClient.delete(
+      '/api/v1/users/me',
+      token: token,
+    );
+  }
 }

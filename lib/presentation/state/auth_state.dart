@@ -347,6 +347,13 @@ class AuthState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> deleteAccount() async {
+    if (!_useMockData && _authToken != null) {
+      await _authApi.deleteAccount(_authToken!);
+    }
+    await logout();
+  }
+
   Future<bool> restoreSession() async {
     final token = await _sessionStorage.getToken();
     if (token == null || token.isEmpty) return false;

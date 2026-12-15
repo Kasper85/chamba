@@ -394,6 +394,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       authState.setSession(user, token);
   Future<void> updateUser(UserAccount user) => authState.updateUser(user);
   Future<void> logout() => authState.logout();
+  Future<void> deleteAccount() => authState.deleteAccount();
 
   Future<bool> restoreSession() => authState.restoreSession();
   Future<void> refreshUserProfile() => authState.refreshUserProfile();

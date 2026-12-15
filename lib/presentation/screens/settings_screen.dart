@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/chamba_card.dart';
+import '../../data/services/api_client.dart';
 import '../state/app_state.dart';
+import 'welcome_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AppState appState;
@@ -17,6 +19,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _pushNotifications = true;
   bool _bidSound = true;
   bool _locationTracking = true;
+  bool _isDeletingAccount = false;
   String _selectedDistrict = 'Santa Victoria, Chiclayo';
 
   final List<String> _districts = [
@@ -221,6 +224,52 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 24),
 
+          // Cuenta / Eliminar cuenta
+          Text(
+            'CUENTA',
+            style: AppTypography.labelSm.copyWith(
+              color: AppColors.muted,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.1,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ChambaCard(
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(
+                Icons.delete_forever_outlined,
+                color: AppColors.error,
+              ),
+              title: Text(
+                'Eliminar mi cuenta',
+                style: AppTypography.bodyLgMedium.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.error,
+                ),
+              ),
+              subtitle: Text(
+                'Borra permanentemente tu perfil, historial y datos',
+                style: AppTypography.labelSm.copyWith(color: AppColors.muted),
+              ),
+              trailing: _isDeletingAccount
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.error,
+                      ),
+                    )
+                  : const Icon(
+                      Icons.chevron_right,
+                      color: AppColors.error,
+                    ),
+              onTap: _isDeletingAccount ? null : _confirmDeleteAccount,
+            ),
+          ),
+          const SizedBox(height: 24),
+
           // About app
           Center(
             child: Column(
@@ -243,5 +292,71 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _confirmDeleteAccount() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: AppColors.error),
+            SizedBox(width: 8),
+            Expanded(child: Text('¿Eliminar cuenta?')),
+          ],
+        ),
+        content: Text(
+          'Esta acción es irreversible. Se eliminarán tu cuenta, perfil técnico, direcciones guardadas, ofertas y datos personales.\n\n'
+          'No podrás eliminarla si tienes una chamba activa o en disputa.',
+          style: AppTypography.bodyMd,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text(
+              'Eliminar definitivamente',
+              style: TextStyle(color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isDeletingAccount = true);
+    try {
+      await widget.appState.deleteAccount();
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(
+          builder: (_) => WelcomeScreen(appState: widget.appState),
+        ),
+        (route) => false,
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _isDeletingAccount = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isDeletingAccount = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No se pudo eliminar la cuenta. Intenta nuevamente.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
   }
 }

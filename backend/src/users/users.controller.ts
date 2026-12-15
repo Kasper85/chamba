@@ -32,6 +32,14 @@ export class UsersController {
     return this.usersService.updateMe(user.id, updateDto);
   }
 
+  @Delete('me')
+  @ApiOperation({ summary: 'Eliminar permanentemente la cuenta del usuario autenticado' })
+  @ApiResponse({ status: 200, description: 'Cuenta eliminada correctamente' })
+  @ApiResponse({ status: 409, description: 'El usuario tiene chambas activas o en disputa' })
+  async deleteMe(@CurrentUser() user: { id: string }) {
+    return this.usersService.deleteMe(user.id);
+  }
+
   @Get('me/addresses')
   @ApiOperation({ summary: 'Listar direcciones guardadas del usuario' })
   listAddresses(@CurrentUser() user: { id: string }) {

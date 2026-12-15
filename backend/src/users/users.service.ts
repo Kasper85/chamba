@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { JobStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 import {
@@ -149,5 +150,49 @@ export class UsersService {
     }
     await this.prisma.savedPaymentMethod.delete({ where: { id: methodId } });
     return { success: true };
+  }
+
+  async deleteMe(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { workerProfile: { select: { id: true } } },
+    });
+    if (!user) {
+      throw new NotFoundException('Usuario no encontrado');
+    }
+
+    const activeStatuses: JobStatus[] = [
+      JobStatus.ACEPTADA,
+      JobStatus.EN_CAMINO,
+      JobStatus.EN_SITIO,
+      JobStatus.EN_EJECUCION,
+      JobStatus.POR_CONFIRMAR,
+      JobStatus.EN_DISPUTA,
+    ];
+
+    const activeJob = await this.prisma.jobRequest.findFirst({
+      where: {
+        status: { in: activeStatuses },
+        OR: [
+          { clientId: userId },
+          ...(user.workerProfile
+            ? [{ workerId: user.workerProfile.id }]
+            : []),
+        ],
+      },
+      select: { id: true, status: true },
+    });
+
+    if (activeJob) {
+      throw new ConflictException(
+        'No puedes eliminar tu cuenta mientras tengas una chamba activa o en disputa.',
+      );
+    }
+
+    await this.prisma.user.delete({ where: { id: userId } });
+    return {
+      success: true,
+      message: 'Cuenta eliminada correctamente',
+    };
   }
 }
