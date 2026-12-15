@@ -137,7 +137,25 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         onNotification: chatState.addNotification,
       ),
     );
-    _eventsSocket.onChatMessageReceived.listen(chatState.handleIncomingChatMessage);
+    _eventsSocket.onChatMessageReceived.listen((data) {
+      chatState.handleIncomingChatMessage(data);
+      final senderId = data['senderId']?.toString() ?? '';
+      final myId = authState.currentUser?.id ?? '';
+      if (senderId.isNotEmpty && senderId != myId) {
+        final senderName = data['senderName']?.toString() ?? 'Nuevo mensaje';
+        final text = data['text']?.toString() ?? 'Tienes un nuevo mensaje en el chat';
+        chatState.addNotification(
+          AppNotification(
+            id: 'notif-msg-${DateTime.now().millisecondsSinceEpoch}',
+            title: 'Mensaje de $senderName',
+            body: text,
+            timestamp: DateTime.now(),
+            relatedJobId: data['jobRequestId']?.toString(),
+            icon: Icons.chat_bubble_outline,
+          ),
+        );
+      }
+    });
     _eventsSocket.onChatMessageUpdated.listen(chatState.handleIncomingChatMessage);
     _eventsSocket.onWorkerLocationUpdated.listen((data) {
       final jobId = data['jobRequestId']?.toString();

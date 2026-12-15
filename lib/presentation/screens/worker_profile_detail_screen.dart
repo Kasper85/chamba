@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/config/app_config.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/chamba_button.dart';
@@ -6,14 +7,120 @@ import '../../core/widgets/chamba_card.dart';
 import '../../core/widgets/chamba_badge.dart';
 import '../../core/widgets/before_after_slider.dart';
 import '../../data/models/worker_profile.dart';
+import '../../data/services/api_client.dart';
+import '../../data/services/profile_api_service.dart';
+import '../state/app_state.dart';
+import '../widgets/worker_reviews_section.dart';
 
-class WorkerProfileDetailScreen extends StatelessWidget {
+class WorkerProfileDetailScreen extends StatefulWidget {
   final WorkerProfile worker;
+  final AppState? appState;
 
   const WorkerProfileDetailScreen({
     super.key,
     required this.worker,
+    this.appState,
   });
+
+  @override
+  State<WorkerProfileDetailScreen> createState() =>
+      _WorkerProfileDetailScreenState();
+}
+
+class _WorkerProfileDetailScreenState extends State<WorkerProfileDetailScreen> {
+  late List<BeforeAfterCase> _portfolioCases;
+  late List<WorkerReview> _reviews;
+  bool _isLoadingPortfolio = false;
+  bool _isLoadingReviews = false;
+
+  WorkerProfile get worker => widget.worker;
+
+  @override
+  void initState() {
+    super.initState();
+    _portfolioCases = List<BeforeAfterCase>.from(widget.worker.portfolioCases);
+    _reviews = List<WorkerReview>.from(widget.worker.reviews);
+    _loadRemoteData();
+  }
+
+  Future<void> _loadRemoteData() async {
+    if (AppConfig.useMockData) return;
+    final profileApi = widget.appState?.profileApi ??
+        ProfileApiService(apiClient: ApiClient());
+    final token = widget.appState?.authToken;
+
+    setState(() {
+      _isLoadingPortfolio = true;
+      _isLoadingReviews = true;
+    });
+    await Future.wait([
+      _fetchPortfolio(profileApi, token),
+      _fetchReviews(profileApi, token),
+    ]);
+  }
+
+  Future<void> _fetchPortfolio(
+    ProfileApiService profileApi,
+    String? token,
+  ) async {
+    try {
+      var items = await profileApi.getWorkerPortfolio(
+        workerProfileId: worker.id,
+        token: token,
+      );
+      if (items.isEmpty && worker.userId != null && worker.userId!.isNotEmpty) {
+        items = await profileApi.getWorkerPortfolio(
+          workerProfileId: worker.userId!,
+          token: token,
+        );
+      }
+      if (!mounted || items.isEmpty) return;
+      setState(() {
+        _portfolioCases = items.map((item) {
+          return BeforeAfterCase(
+            id: item['id']?.toString() ?? '',
+            title: item['title']?.toString() ?? 'Obra realizada',
+            category: item['category']?.toString() ?? 'Servicios Generales',
+            beforeDescription:
+                item['description']?.toString() ?? 'Estado inicial',
+            afterDescription: 'Trabajo culminado y entregado',
+            beforeImageUrl: item['beforeImageUrl']?.toString() ?? '',
+            afterImageUrl: item['afterImageUrl']?.toString() ?? '',
+          );
+        }).toList();
+      });
+    } catch (_) {
+      // Mantiene datos actuales si falla red
+    } finally {
+      if (mounted) setState(() => _isLoadingPortfolio = false);
+    }
+  }
+
+  Future<void> _fetchReviews(
+    ProfileApiService profileApi,
+    String? token,
+  ) async {
+    try {
+      var raw = await profileApi.getWorkerReviews(
+        workerProfileId: worker.id,
+        token: token,
+      );
+      if (raw.isEmpty && worker.userId != null && worker.userId!.isNotEmpty) {
+        raw = await profileApi.getWorkerReviews(
+          workerProfileId: worker.userId!,
+          token: token,
+        );
+      }
+      if (!mounted) return;
+      if (raw.isNotEmpty) {
+        setState(() => _reviews = WorkerReviewsSection.parseReviews(raw));
+      }
+    } catch (_) {
+      // Mantiene datos actuales si falla red
+    } finally {
+      if (mounted) setState(() => _isLoadingReviews = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -275,7 +382,7 @@ class WorkerProfileDetailScreen extends StatelessWidget {
                         const Icon(Icons.compare_arrows_rounded, size: 16, color: AppColors.primary),
                         const SizedBox(width: 4),
                         Text(
-                          '${worker.portfolioCases.length} obras',
+                          '${_portfolioCases.length} obras',
                           style: AppTypography.labelSm.copyWith(
                             color: AppColors.primary,
                             fontWeight: FontWeight.w700,
@@ -288,7 +395,12 @@ class WorkerProfileDetailScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
 
-              if (worker.portfolioCases.isEmpty)
+              if (_isLoadingPortfolio)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 20),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_portfolioCases.isEmpty)
                 ChambaCard(
                   child: Center(
                     child: Padding(
@@ -308,7 +420,7 @@ class WorkerProfileDetailScreen extends StatelessWidget {
                   ),
                 )
               else
-                ...worker.portfolioCases.map((caseItem) {
+                ..._portfolioCases.map((caseItem) {
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 18.0),
                     child: ChambaCard(
@@ -356,7 +468,25 @@ class WorkerProfileDetailScreen extends StatelessWidget {
                             ],
                           ),
                           const SizedBox(height: 12),
-                          BeforeAfterSlider(caseData: caseItem),
+                          BeforeAfterSlider(
+                            caseData: caseItem,
+                            beforeChild: caseItem.beforeImageUrl.startsWith('http')
+                                ? Image.network(
+                                    caseItem.beforeImageUrl,
+                                    fit: BoxFit.cover,
+                                    width: double.infinity,
+                                    height: 240,
+                                  )
+                                : null,
+                            afterChild: caseItem.afterImageUrl.startsWith('http')
+                                ? Image.network(
+                                    caseItem.afterImageUrl,
+                                    fit: BoxFit.cover,
+                                    width: double.infinity,
+                                    height: 240,
+                                  )
+                                : null,
+                          ),
                         ],
                       ),
                     ),
@@ -366,30 +496,10 @@ class WorkerProfileDetailScreen extends StatelessWidget {
               const SizedBox(height: 16),
 
               // Reviews
-              Text(
-                'Reseñas de Clientes (${worker.reviews.length})',
-                style: AppTypography.headlineSm.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.primary,
-                ),
+              WorkerReviewsSection(
+                reviews: _reviews,
+                isLoading: _isLoadingReviews,
               ),
-              const SizedBox(height: 12),
-
-              if (worker.reviews.isEmpty) ...[
-                ChambaCard(
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Text(
-                        'Aún sin reseñas',
-                        style: AppTypography.bodyMd.copyWith(color: AppColors.muted),
-                      ),
-                    ),
-                  ),
-                ),
-              ] else ...[
-                ...worker.reviews.map((rev) => _buildReviewCard(rev)),
-              ],
 
               const SizedBox(height: 24),
 
@@ -421,54 +531,6 @@ class WorkerProfileDetailScreen extends StatelessWidget {
           style: AppTypography.labelSm.copyWith(color: AppColors.muted),
         ),
       ],
-    );
-  }
-
-  Widget _buildReviewCard(WorkerReview rev) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12.0),
-      child: ChambaCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  rev.clientName,
-                  style: AppTypography.bodyLgMedium.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.neutral,
-                  ),
-                ),
-                Text(
-                  rev.date,
-                  style: AppTypography.labelSm.copyWith(color: AppColors.muted),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: List.generate(
-                5,
-                (i) => Icon(
-                  Icons.star,
-                  size: 14,
-                  color: i < rev.rating.round() ? Colors.amber : Colors.grey.shade300,
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              rev.comment,
-              style: AppTypography.bodyMd.copyWith(
-                color: AppColors.neutral,
-                height: 1.4,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

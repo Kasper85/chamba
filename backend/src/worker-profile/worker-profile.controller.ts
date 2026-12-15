@@ -63,6 +63,18 @@ export class WorkerProfileController {
     return this.workerProfileService.getPortfolioByWorkerId(workerProfileId);
   }
 
+  @Get('me/reviews')
+  @ApiOperation({ summary: 'Listar reseñas recibidas por el especialista autenticado' })
+  getMyReviews(@CurrentUser('sub') userId: string) {
+    return this.workerProfileService.getMyReviews(userId);
+  }
+
+  @Get(':workerProfileId/reviews')
+  @ApiOperation({ summary: 'Listar reseñas de un especialista' })
+  getWorkerReviews(@Param('workerProfileId') workerProfileId: string) {
+    return this.workerProfileService.getReviewsByWorkerId(workerProfileId);
+  }
+
   @Post('me/portfolio')
   @ApiOperation({ summary: 'Agregar caso Antes/Después al portafolio' })
   addPortfolioItem(

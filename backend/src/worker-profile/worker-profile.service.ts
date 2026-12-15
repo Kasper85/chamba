@@ -99,7 +99,12 @@ export class WorkerProfileService {
 
   async getPortfolioByWorkerId(workerProfileId: string) {
     return this.prisma.portfolioItem.findMany({
-      where: { workerProfileId },
+      where: {
+        OR: [
+          { workerProfileId },
+          { workerProfile: { userId: workerProfileId } },
+        ],
+      },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -144,5 +149,43 @@ export class WorkerProfileService {
 
     await this.prisma.portfolioItem.delete({ where: { id: itemId } });
     return { success: true };
+  }
+
+  async getMyReviews(userId: string) {
+    return this.getReviewsForUserId(userId);
+  }
+
+  async getReviewsByWorkerId(workerProfileId: string) {
+    const profile = await this.prisma.workerProfile.findFirst({
+      where: {
+        OR: [{ id: workerProfileId }, { userId: workerProfileId }],
+      },
+      select: { userId: true },
+    });
+    return this.getReviewsForUserId(profile?.userId ?? workerProfileId);
+  }
+
+  private async getReviewsForUserId(userId: string) {
+    const ratings = await this.prisma.rating.findMany({
+      where: { toUserId: userId },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    if (ratings.length === 0) return [];
+
+    const authorIds = [...new Set(ratings.map((r) => r.fromUserId))];
+    const authors = await this.prisma.user.findMany({
+      where: { id: { in: authorIds } },
+      select: { id: true, fullName: true },
+    });
+    const authorMap = new Map(authors.map((a) => [a.id, a.fullName]));
+
+    return ratings.map((r) => ({
+      id: r.id,
+      clientName: authorMap.get(r.fromUserId) ?? 'Cliente Verificado',
+      rating: r.stars,
+      comment: r.comment?.trim() || 'Servicio calificado con estrellas.',
+      createdAt: r.createdAt.toISOString(),
+    }));
   }
 }

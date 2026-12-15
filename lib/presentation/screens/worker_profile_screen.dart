@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../core/config/app_config.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/chamba_card.dart';
 import '../../core/widgets/chamba_badge.dart';
+import '../../data/models/worker_profile.dart';
 import '../state/app_state.dart';
+import '../widgets/worker_reviews_section.dart';
 import 'create_worker_profile_screen.dart';
 import 'notifications_sheet.dart';
 import 'settings_screen.dart';
@@ -13,10 +16,45 @@ import 'welcome_screen.dart';
 import 'worker_wallet_screen.dart';
 import 'worker_portfolio_screen.dart';
 
-class WorkerProfileScreen extends StatelessWidget {
+class WorkerProfileScreen extends StatefulWidget {
   final AppState appState;
 
   const WorkerProfileScreen({super.key, required this.appState});
+
+  @override
+  State<WorkerProfileScreen> createState() => _WorkerProfileScreenState();
+}
+
+class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
+  late List<WorkerReview> _reviews;
+  bool _isLoadingReviews = false;
+
+  AppState get appState => widget.appState;
+
+  @override
+  void initState() {
+    super.initState();
+    _reviews = List<WorkerReview>.from(appState.currentWorkerProfile.reviews);
+    _loadMyReviews();
+  }
+
+  Future<void> _loadMyReviews() async {
+    if (AppConfig.useMockData) return;
+    final token = appState.authToken;
+    if (token == null || token.isEmpty) return;
+    setState(() => _isLoadingReviews = true);
+    try {
+      final raw = await appState.profileApi.getMyReviews(token: token);
+      if (!mounted) return;
+      if (raw.isNotEmpty) {
+        setState(() => _reviews = WorkerReviewsSection.parseReviews(raw));
+      }
+    } catch (_) {
+      // Mantiene reseñas locales si falla red
+    } finally {
+      if (mounted) setState(() => _isLoadingReviews = false);
+    }
+  }
 
   void _showIdentityVerificationModal(BuildContext context) {
     showModalBottomSheet(
@@ -475,6 +513,13 @@ class WorkerProfileScreen extends StatelessWidget {
                   }
                 }
               },
+            ),
+            const SizedBox(height: 12),
+            WorkerReviewsSection(
+              title: 'Reseñas Recibidas',
+              reviews: _reviews,
+              isLoading: _isLoadingReviews,
+              accentColor: AppColors.workerPrimary,
             ),
             const SizedBox(height: 20),
           ],

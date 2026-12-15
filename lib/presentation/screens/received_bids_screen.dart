@@ -980,7 +980,10 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
                     onViewProfile: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => WorkerProfileDetailScreen(worker: worker),
+                          builder: (_) => WorkerProfileDetailScreen(
+                            worker: worker,
+                            appState: widget.appState,
+                          ),
                         ),
                       );
                     },

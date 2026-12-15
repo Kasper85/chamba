@@ -108,6 +108,47 @@ class ProfileApiService {
     return [];
   }
 
+  Future<List<Map<String, dynamic>>> getWorkerPortfolio({
+    required String workerProfileId,
+    String? token,
+  }) async {
+    final res = await apiClient.get(
+      '/api/v1/worker-profile/$workerProfileId/portfolio',
+      token: token,
+    );
+    if (res.isSuccess && res.data is List) {
+      return (res.data as List).whereType<Map<String, dynamic>>().toList();
+    }
+    return [];
+  }
+
+  Future<List<Map<String, dynamic>>> getMyReviews({
+    required String token,
+  }) async {
+    final res = await apiClient.get(
+      '/api/v1/worker-profile/me/reviews',
+      token: token,
+    );
+    if (res.isSuccess && res.data is List) {
+      return (res.data as List).whereType<Map<String, dynamic>>().toList();
+    }
+    return [];
+  }
+
+  Future<List<Map<String, dynamic>>> getWorkerReviews({
+    required String workerProfileId,
+    String? token,
+  }) async {
+    final res = await apiClient.get(
+      '/api/v1/worker-profile/$workerProfileId/reviews',
+      token: token,
+    );
+    if (res.isSuccess && res.data is List) {
+      return (res.data as List).whereType<Map<String, dynamic>>().toList();
+    }
+    return [];
+  }
+
   Future<Map<String, dynamic>> addPortfolioItem({
     required String token,
     required String title,

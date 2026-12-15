@@ -8,7 +8,14 @@ describe('WorkerProfileService (Loop L9 - Persistencia disponibilidad §8 L9)', 
   const mockPrismaService = {
     workerProfile: {
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       upsert: vi.fn(),
+    },
+    rating: {
+      findMany: vi.fn(),
+    },
+    user: {
+      findMany: vi.fn(),
     },
   };
 
@@ -79,6 +86,38 @@ describe('WorkerProfileService (Loop L9 - Persistencia disponibilidad §8 L9)', 
         }),
       );
       expect(result.dni).toBe('12345678');
+    });
+  });
+
+  describe('getReviewsByWorkerId', () => {
+    it('debe resolver el userId desde workerProfileId y devolver reseñas con nombre del cliente', async () => {
+      mockPrismaService.workerProfile.findFirst.mockResolvedValue({
+        userId: 'worker-user-1',
+      });
+      mockPrismaService.rating.findMany.mockResolvedValue([
+        {
+          id: 'rat-1',
+          fromUserId: 'client-1',
+          toUserId: 'worker-user-1',
+          stars: 5,
+          comment: 'Excelente trabajo',
+          createdAt: new Date('2026-12-15T10:00:00Z'),
+        },
+      ]);
+      mockPrismaService.user.findMany.mockResolvedValue([
+        { id: 'client-1', fullName: 'Ana Torres' },
+      ]);
+
+      const reviews = await service.getReviewsByWorkerId('wp-1');
+
+      expect(reviews).toHaveLength(1);
+      expect(reviews[0]).toEqual({
+        id: 'rat-1',
+        clientName: 'Ana Torres',
+        rating: 5,
+        comment: 'Excelente trabajo',
+        createdAt: '2026-12-15T10:00:00.000Z',
+      });
     });
   });
 });

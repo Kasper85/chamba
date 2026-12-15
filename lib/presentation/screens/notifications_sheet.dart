@@ -14,9 +14,12 @@ class NotificationsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final notifications = appState.notifications;
+    return ListenableBuilder(
+      listenable: appState,
+      builder: (context, _) {
+        final notifications = appState.notifications;
 
-    return Container(
+        return Container(
       height: MediaQuery.of(context).size.height * 0.75,
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -67,18 +70,19 @@ class NotificationsSheet extends StatelessWidget {
                       ),
                   ],
                 ),
-                TextButton(
-                  onPressed: () {
-                    appState.markAllNotificationsAsRead();
-                  },
-                  child: Text(
-                    'Marcar leídas',
-                    style: AppTypography.labelSm.copyWith(
-                      color: AppColors.secondary,
-                      fontWeight: FontWeight.w700,
+                if (appState.unreadNotificationsCount > 0)
+                  TextButton(
+                    onPressed: () {
+                      appState.markAllNotificationsAsRead();
+                    },
+                    child: Text(
+                      'Marcar leídas',
+                      style: AppTypography.labelSm.copyWith(
+                        color: AppColors.secondary,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
@@ -93,7 +97,9 @@ class NotificationsSheet extends StatelessWidget {
                       style: AppTypography.bodyMd.copyWith(color: AppColors.muted),
                     ),
                   )
-                : ListView.separated(
+                : Material(
+                    color: Colors.transparent,
+                    child: ListView.separated(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     itemCount: notifications.length,
                     separatorBuilder: (context, index) =>
@@ -160,6 +166,7 @@ class NotificationsSheet extends StatelessWidget {
                       );
                     },
                   ),
+                  ),
           ),
           Padding(
             padding: const EdgeInsets.all(16.0),
@@ -170,6 +177,8 @@ class NotificationsSheet extends StatelessWidget {
           ),
         ],
       ),
+    );
+      },
     );
   }
 }

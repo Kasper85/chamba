@@ -700,7 +700,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             onWorkerTap: (worker) {
               Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => WorkerProfileDetailScreen(worker: worker),
+                  builder: (_) => WorkerProfileDetailScreen(worker: worker, appState: _appState),
                 ),
               );
             },
@@ -833,7 +833,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         onTap: () {
           Navigator.of(context).push(
             MaterialPageRoute(
-              builder: (_) => WorkerProfileDetailScreen(worker: worker),
+              builder: (_) => WorkerProfileDetailScreen(worker: worker, appState: _appState),
             ),
           );
         },

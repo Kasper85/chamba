@@ -6,6 +6,7 @@ import '../../data/models/app_notification.dart';
 import '../../data/models/chat_message.dart';
 import '../../data/models/job_request.dart';
 import '../../data/services/chat_api_service.dart';
+import '../../data/services/local_notification_service.dart';
 
 /// Estado de mensajería en chat, contraofertas en chat y notificaciones.
 class ChatState extends ChangeNotifier {
@@ -53,6 +54,11 @@ class ChatState extends ChangeNotifier {
   void addNotification(AppNotification notification) {
     _notifications.insert(0, notification);
     notifyListeners();
+
+    LocalNotificationService.instance.show(
+      title: notification.title,
+      body: notification.body,
+    );
 
     try {
       final messenger = ChambaApp.messengerKey.currentState;
