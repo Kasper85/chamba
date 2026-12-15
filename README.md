@@ -20,6 +20,18 @@
   <img src="https://img.shields.io/badge/License-MIT-B84A1C" alt="License">
 </p>
 
+<p align="center">
+  <a href="https://github.com/Kasper85/chamba/releases/latest/download/chamba-android.apk">
+    <img src="https://img.shields.io/badge/📲_Descargar_APK_Android-GitHub_Releases-237553?style=for-the-badge&logo=android&logoColor=white" alt="Descargar APK Android">
+  </a>
+</p>
+
+## 📲 Descargar e Instalar en Android
+
+1. Toca el botón **Descargar APK Android** de arriba (o entra a [GitHub Releases](https://github.com/Kasper85/chamba/releases/latest) y descarga `chamba-android.apk`).
+2. Abre el archivo descargado en tu celular Android y permite *"Instalar aplicaciones de esta fuente"* si te lo solicita.
+3. ¡Listo! La app se conecta directamente al backend en producción.
+
 ---
 
 ## 📌 Tabla de Contenidos

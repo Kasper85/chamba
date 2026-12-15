@@ -25,7 +25,7 @@ class WalletTransaction {
       jobRequestId: json['jobRequestId'] as String?,
       description: json['description'] as String?,
       createdAt: json['createdAt'] != null
-          ? DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now()
+          ? DateTime.tryParse(json['createdAt'].toString())?.toLocal() ?? DateTime.now()
           : DateTime.now(),
     );
   }

@@ -1,10 +1,13 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../core/config/app_config.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/chamba_card.dart';
 import '../../core/widgets/chamba_button.dart';
 import '../../core/widgets/before_after_slider.dart';
+import '../../data/models/worker_profile.dart';
 import '../state/app_state.dart';
 
 class WorkerPortfolioScreen extends StatefulWidget {
@@ -22,55 +25,94 @@ class WorkerPortfolioScreen extends StatefulWidget {
 class _WorkerPortfolioScreenState extends State<WorkerPortfolioScreen> {
   final ImagePicker _picker = ImagePicker();
   bool _isUploading = false;
+  bool _isLoadingPortfolio = false;
+  List<BeforeAfterCase> _remoteCases = [];
 
-  Future<void> _uploadRealPortfolioProject(
+  @override
+  void initState() {
+    super.initState();
+    _loadPortfolio();
+  }
+
+  Future<void> _loadPortfolio() async {
+    final token = widget.appState.authToken;
+    if (AppConfig.useMockData || token == null) return;
+    setState(() => _isLoadingPortfolio = true);
+    try {
+      final items = await widget.appState.profileApi.getMyPortfolio(token: token);
+      if (!mounted) return;
+      setState(() {
+        _remoteCases = items.map((item) {
+          return BeforeAfterCase(
+            id: item['id']?.toString() ?? '',
+            title: item['title']?.toString() ?? 'Obra realizada',
+            category: item['category']?.toString() ?? 'Servicios Generales',
+            beforeDescription: item['description']?.toString() ?? 'Estado inicial',
+            afterDescription: 'Trabajo culminado y entregado',
+            beforeImageUrl: item['beforeImageUrl']?.toString() ?? '',
+            afterImageUrl: item['afterImageUrl']?.toString() ?? '',
+          );
+        }).toList();
+      });
+    } catch (_) {
+      // Mantiene lista actual si falla red
+    } finally {
+      if (mounted) setState(() => _isLoadingPortfolio = false);
+    }
+  }
+
+  Future<Uint8List?> _pickPhotoBytes(ImageSource source) async {
+    XFile? file = await _picker.pickImage(source: source, imageQuality: 80);
+    if (file == null) {
+      try {
+        final lost = await _picker.retrieveLostData();
+        if (!lost.isEmpty && lost.file != null) file = lost.file;
+      } catch (_) {}
+    }
+    if (file == null) return null;
+    return file.readAsBytes();
+  }
+
+  Future<void> _uploadPortfolioProject(
     BuildContext sheetCtx, {
-    required ImageSource source,
+    required String title,
+    required String description,
+    required Uint8List beforeBytes,
+    required Uint8List afterBytes,
   }) async {
     final token = widget.appState.authToken;
-    if (token == null) return;
-
-    XFile? beforeFile = await _picker.pickImage(source: source, imageQuality: 80);
-    if (beforeFile == null) {
-      try {
-        final lost = await _picker.retrieveLostData();
-        if (!lost.isEmpty && lost.file != null) beforeFile = lost.file;
-      } catch (_) {}
+    if (token == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Inicia sesión para subir fotos a tu portafolio.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
     }
-    if (beforeFile == null) return;
-    XFile? afterFile = await _picker.pickImage(source: source, imageQuality: 80);
-    if (afterFile == null) {
-      try {
-        final lost = await _picker.retrieveLostData();
-        if (!lost.isEmpty && lost.file != null) afterFile = lost.file;
-      } catch (_) {}
-    }
-    if (afterFile == null) return;
 
-    if (!mounted) return;
-    setState(() => _isUploading = true);
     if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
+    setState(() => _isUploading = true);
 
     try {
-      final beforeBytes = await beforeFile.readAsBytes();
-      final afterBytes = await afterFile.readAsBytes();
-
+      final ts = DateTime.now().millisecondsSinceEpoch;
       final beforeUrl = await widget.appState.storageApi.uploadBytes(
         bytes: beforeBytes,
-        filename: 'portfolio_before_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        filename: 'portfolio_before_$ts.jpg',
         folder: 'portfolio',
         token: token,
       );
       final afterUrl = await widget.appState.storageApi.uploadBytes(
         bytes: afterBytes,
-        filename: 'portfolio_after_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        filename: 'portfolio_after_$ts.jpg',
         folder: 'portfolio',
         token: token,
       );
 
       await widget.appState.profileApi.addPortfolioItem(
         token: token,
-        title: 'Trabajo completado en Chiclayo',
+        title: title.trim().isNotEmpty ? title.trim() : 'Trabajo completado en Chiclayo',
+        description: description.trim().isEmpty ? null : description.trim(),
         beforeImageUrl: beforeUrl,
         afterImageUrl: afterUrl,
         category: widget.appState.currentWorkerProfile.skills.isNotEmpty
@@ -78,10 +120,12 @@ class _WorkerPortfolioScreenState extends State<WorkerPortfolioScreen> {
             : 'Servicios Generales',
       );
 
+      await _loadPortfolio();
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('📸 Evidencias subidas a R2 y guardadas en tu portafolio.'),
+            content: Text('📸 Obra subida y guardada en tu portafolio.'),
             backgroundColor: AppColors.workerAccent,
             behavior: SnackBarBehavior.floating,
           ),
@@ -103,128 +147,159 @@ class _WorkerPortfolioScreenState extends State<WorkerPortfolioScreen> {
   }
 
   void _showAddProjectDialog() {
+    final titleController = TextEditingController(text: 'Trabajo en Chiclayo');
+    final descController = TextEditingController();
+    Uint8List? beforeBytes;
+    Uint8List? afterBytes;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
-        return Container(
-          padding: const EdgeInsets.all(24),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 44,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: const Color(0x33202D33),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+              child: Container(
+                padding: const EdgeInsets.all(24),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
                 ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: AppColors.workerAccent.withValues(alpha: 0.15),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.add_photo_alternate_rounded,
-                        color: AppColors.workerAccent,
-                        size: 24,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Nueva Obra al Portafolio',
-                            style: AppTypography.headlineSm.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.primary,
+                child: SafeArea(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 44,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: const Color(0x33202D33),
+                              borderRadius: BorderRadius.circular(2),
                             ),
                           ),
-                          Text(
-                            'Sube fotos del Antes y Después para destacar tu trabajo',
-                            style: AppTypography.labelSm.copyWith(color: AppColors.muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0x1F173B4D)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Cámara y Galería de Chiclayo',
-                        style: AppTypography.labelLg.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.neutral,
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'En el siguiente módulo podrás tomar fotos directas desde la app y añadir etiquetas de materiales utilizados.',
-                        style: AppTypography.labelSm.copyWith(color: AppColors.muted),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                ChambaButton(
-                  label: _isUploading
-                      ? 'Subiendo evidencias...'
-                      : 'Tomar Fotos Antes/Después (Cámara)',
-                  leadingIcon: Icons.camera_alt_outlined,
-                  backgroundColor: AppColors.workerAccent,
-                  onPressed: _isUploading
-                      ? null
-                      : () => _uploadRealPortfolioProject(
-                            ctx,
-                            source: ImageSource.camera,
+                        const SizedBox(height: 16),
+                        Text(
+                          'Nueva Obra al Portafolio',
+                          style: AppTypography.headlineSm.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primary,
                           ),
-                ),
-                const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  onPressed: _isUploading
-                      ? null
-                      : () => _uploadRealPortfolioProject(
-                            ctx,
-                            source: ImageSource.gallery,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Elige foto del Antes y/o Después para mostrar tu trabajo.',
+                          style: AppTypography.labelSm.copyWith(color: AppColors.muted),
+                        ),
+                        const SizedBox(height: 14),
+                        TextField(
+                          controller: titleController,
+                          decoration: const InputDecoration(
+                            labelText: 'Título de la obra',
+                            hintText: 'Ej. Instalación de tablero eléctrico',
                           ),
-                  icon: const Icon(Icons.photo_library_outlined),
-                  label: const Text('Elegir de Galería'),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: descController,
+                          decoration: const InputDecoration(
+                            labelText: 'Descripción breve (opcional)',
+                            hintText: 'Ej. Cambio de llaves térmicas en Santa Victoria',
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () async {
+                                  final bytes = await _pickPhotoBytes(ImageSource.gallery);
+                                  if (bytes != null) {
+                                    setModalState(() => beforeBytes = bytes);
+                                  }
+                                },
+                                icon: Icon(
+                                  beforeBytes != null ? Icons.check_circle : Icons.photo_library_outlined,
+                                  color: beforeBytes != null ? AppColors.tertiary : AppColors.primary,
+                                ),
+                                label: Text(beforeBytes != null ? 'Antes ✓' : 'Foto Antes (Galería)'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            IconButton.outlined(
+                              tooltip: 'Tomar foto Antes con cámara',
+                              onPressed: () async {
+                                final bytes = await _pickPhotoBytes(ImageSource.camera);
+                                if (bytes != null) {
+                                  setModalState(() => beforeBytes = bytes);
+                                }
+                              },
+                              icon: const Icon(Icons.camera_alt_outlined),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () async {
+                                  final bytes = await _pickPhotoBytes(ImageSource.gallery);
+                                  if (bytes != null) {
+                                    setModalState(() => afterBytes = bytes);
+                                  }
+                                },
+                                icon: Icon(
+                                  afterBytes != null ? Icons.check_circle : Icons.photo_library_outlined,
+                                  color: afterBytes != null ? AppColors.tertiary : AppColors.primary,
+                                ),
+                                label: Text(afterBytes != null ? 'Después ✓' : 'Foto Después (Opcional)'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            IconButton.outlined(
+                              tooltip: 'Tomar foto Después con cámara',
+                              onPressed: () async {
+                                final bytes = await _pickPhotoBytes(ImageSource.camera);
+                                if (bytes != null) {
+                                  setModalState(() => afterBytes = bytes);
+                                }
+                              },
+                              icon: const Icon(Icons.camera_alt_outlined),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        ChambaButton(
+                          label: _isUploading ? 'Subiendo...' : 'Subir al Portafolio',
+                          leadingIcon: Icons.cloud_upload_outlined,
+                          backgroundColor: AppColors.workerAccent,
+                          onPressed: (_isUploading || (beforeBytes == null && afterBytes == null))
+                              ? null
+                              : () {
+                                  final first = beforeBytes ?? afterBytes!;
+                                  final second = afterBytes ?? beforeBytes!;
+                                  _uploadPortfolioProject(
+                                    ctx,
+                                    title: titleController.text,
+                                    description: descController.text,
+                                    beforeBytes: first,
+                                    afterBytes: second,
+                                  );
+                                },
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     );
@@ -233,7 +308,9 @@ class _WorkerPortfolioScreenState extends State<WorkerPortfolioScreen> {
   @override
   Widget build(BuildContext context) {
     final profile = widget.appState.currentWorkerProfile;
-    final cases = profile.portfolioCases;
+    final cases = (!AppConfig.useMockData && widget.appState.authToken != null)
+        ? _remoteCases
+        : profile.portfolioCases;
 
     return Scaffold(
       backgroundColor: AppColors.canvas,
@@ -255,7 +332,9 @@ class _WorkerPortfolioScreenState extends State<WorkerPortfolioScreen> {
           ),
         ],
       ),
-      body: cases.isEmpty
+      body: (_isLoadingPortfolio || _isUploading)
+          ? const Center(child: CircularProgressIndicator())
+          : cases.isEmpty
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(32.0),
@@ -417,6 +496,22 @@ class _WorkerPortfolioScreenState extends State<WorkerPortfolioScreen> {
                         BeforeAfterSlider(
                           caseData: caseItem,
                           height: 220,
+                          beforeChild: caseItem.beforeImageUrl.startsWith('http')
+                              ? Image.network(
+                                  caseItem.beforeImageUrl,
+                                  fit: BoxFit.cover,
+                                  width: double.infinity,
+                                  height: 220,
+                                )
+                              : null,
+                          afterChild: caseItem.afterImageUrl.startsWith('http')
+                              ? Image.network(
+                                  caseItem.afterImageUrl,
+                                  fit: BoxFit.cover,
+                                  width: double.infinity,
+                                  height: 220,
+                                )
+                              : null,
                         ),
                         const SizedBox(height: 12),
 

@@ -159,7 +159,7 @@ class Bid {
       etaMinutes: eta,
       message: json['message']?.toString() ?? '',
       createdAt: json['createdAt'] != null
-          ? (DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now())
+          ? (DateTime.tryParse(json['createdAt'].toString())?.toLocal() ?? DateTime.now())
           : DateTime.now(),
       hasVoiceNote: (json['voiceNoteUrl']?.toString().isNotEmpty ?? false) ||
           json['hasVoiceNote'] == true,

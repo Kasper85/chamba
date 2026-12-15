@@ -266,7 +266,7 @@ class JobRequest {
           ? JobStateMachine.fromBackendName(json['status'].toString())
           : JobStatus.searching,
       createdAt: json['createdAt'] != null
-          ? DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now()
+          ? DateTime.tryParse(json['createdAt'].toString())?.toLocal() ?? DateTime.now()
           : DateTime.now(),
       clientId: json['clientId'] as String? ?? '',
       clientName: json['clientName'] as String? ??
@@ -286,7 +286,7 @@ class JobRequest {
       isPaid: json['isPaid'] as bool? ?? false,
       isSos: json['isSos'] as bool? ?? false,
       sosExpiresAt: json['sosExpiresAt'] != null
-          ? DateTime.tryParse(json['sosExpiresAt'].toString())
+          ? DateTime.tryParse(json['sosExpiresAt'].toString())?.toLocal()
           : null,
       urgencyMultiplier: _parseDouble(json['urgencyMultiplier'], 1.0),
       securityPin: json['securityPin'] as String? ?? '',

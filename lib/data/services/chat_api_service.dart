@@ -106,7 +106,7 @@ class ChatApiService {
       isCounterOffer: json['isCounterOffer'] == true,
       offerAmount: amount,
       counterOfferStatus: counterStatus,
-      timestamp: DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
+      timestamp: DateTime.tryParse(json['createdAt']?.toString() ?? '')?.toLocal() ??
           DateTime.now(),
     );
   }
