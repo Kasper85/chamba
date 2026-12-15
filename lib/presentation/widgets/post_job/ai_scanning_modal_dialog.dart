@@ -191,7 +191,7 @@ class _AiScanningModalDialogState extends State<AiScanningModalDialog>
                   Icon(Icons.auto_awesome, size: 14, color: widget.accentColor),
                   const SizedBox(width: 6),
                   Text(
-                    'Modelo Lambayeque v2.4 (Precisión 98%)',
+                    'Clasificación por palabras clave',
                     style: TextStyle(
                       color: widget.accentColor,
                       fontWeight: FontWeight.w800,

@@ -14,6 +14,18 @@ class WorkerReview {
   });
 }
 
+class WorkerReviewsPage {
+  final int total;
+  final double average;
+  final List<Map<String, dynamic>> items;
+
+  const WorkerReviewsPage({
+    required this.total,
+    required this.average,
+    required this.items,
+  });
+}
+
 class BeforeAfterCase {
   final String id;
   final String title;
@@ -87,7 +99,7 @@ class WorkerProfile {
     required this.phone,
     required this.dni,
     required this.experienceYears,
-    required this.reviews,
+    this.reviews = const [],
     this.isIdVerified = true,
     this.hasCleanRecord = true,
     this.offersWarranty = true,

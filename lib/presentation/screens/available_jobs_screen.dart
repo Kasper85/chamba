@@ -207,7 +207,7 @@ class _AvailableJobsScreenState extends State<AvailableJobsScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Radio: ${_appState.currentWorkerProfile.serviceRadiusKm} km • ${_appState.currentWorkerProfile.rating > 0 ? "${_appState.currentWorkerProfile.rating} ⭐" : "Sin calificaciones"} (${_appState.currentWorkerProfile.completedJobs} chambas)',
+                              '${_appState.currentWorkerProfile.district} • ${_appState.currentWorkerProfile.rating > 0 ? "${_appState.currentWorkerProfile.rating} ⭐" : "Sin calificaciones"} (${_appState.currentWorkerProfile.completedJobs} chambas)',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTypography.labelSm.copyWith(color: Colors.white70),

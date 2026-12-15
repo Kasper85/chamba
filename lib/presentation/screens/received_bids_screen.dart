@@ -964,7 +964,6 @@ class _ReceivedBidsScreenState extends State<ReceivedBidsScreen> {
                       phone: '',
                       dni: '',
                       experienceYears: 0,
-                      reviews: const [],
                       isIdVerified: false,
                       hasCleanRecord: false,
                       offersWarranty: false,

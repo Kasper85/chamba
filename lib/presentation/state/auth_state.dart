@@ -186,7 +186,6 @@ class AuthState extends ChangeNotifier {
         dni: wp?.dni ?? '',
         experienceYears: 5,
         portfolioCases: _workers.isNotEmpty ? _workers.first.portfolioCases : const [],
-        reviews: _workers.isNotEmpty ? _workers.first.reviews : const [],
         isAvailable: _isWorkerAvailable,
       );
     }
@@ -206,7 +205,6 @@ class AuthState extends ChangeNotifier {
       phone: '',
       dni: '',
       experienceYears: 1,
-      reviews: [],
     );
   }
 

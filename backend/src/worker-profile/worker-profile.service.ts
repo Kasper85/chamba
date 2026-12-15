@@ -151,27 +151,69 @@ export class WorkerProfileService {
     return { success: true };
   }
 
-  async getMyReviews(userId: string) {
-    return this.getReviewsForUserId(userId);
+  async getMyReviews(userId: string, limit?: number, offset?: number) {
+    return this.getReviewsForUserId(userId, limit, offset);
   }
 
-  async getReviewsByWorkerId(workerProfileId: string) {
+  async getReviewsByWorkerId(workerProfileId: string, limit?: number, offset?: number) {
     const profile = await this.prisma.workerProfile.findFirst({
       where: {
         OR: [{ id: workerProfileId }, { userId: workerProfileId }],
       },
       select: { userId: true },
     });
-    return this.getReviewsForUserId(profile?.userId ?? workerProfileId);
+    return this.getReviewsForUserId(profile?.userId ?? workerProfileId, limit, offset);
   }
 
-  private async getReviewsForUserId(userId: string) {
-    const ratings = await this.prisma.rating.findMany({
-      where: { toUserId: userId },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-    });
-    if (ratings.length === 0) return [];
+  private formatReviewerName(fullName?: string | null): string {
+    const trimmed = fullName?.trim() ?? '';
+    if (!trimmed || trimmed.includes('@') || /\d{6,}/.test(trimmed)) {
+      return 'Cliente';
+    }
+    const parts = trimmed.split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'Cliente';
+    if (parts.length === 1) return parts[0];
+    return `${parts[0]} ${parts[1].charAt(0).toUpperCase()}.`;
+  }
+
+  private async getReviewsForUserId(userId: string, limit = 50, offset = 0) {
+    const safeLimit = Number.isFinite(limit)
+      ? Math.min(Math.max(Math.trunc(limit), 1), 100)
+      : 50;
+    const safeOffset = Number.isFinite(offset)
+      ? Math.max(Math.trunc(offset), 0)
+      : 0;
+
+    const where = {
+      toUserId: userId,
+      jobRequest: {
+        worker: { userId },
+        clientId: { not: userId },
+      },
+    };
+
+    const [total, agg, ratings] = await Promise.all([
+      this.prisma.rating.count({ where }),
+      this.prisma.rating.aggregate({
+        where,
+        _avg: { stars: true },
+      }),
+      this.prisma.rating.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: safeOffset,
+        take: safeLimit,
+      }),
+    ]);
+
+    const average =
+      total > 0 && agg._avg.stars != null
+        ? Number(agg._avg.stars.toFixed(1))
+        : 0;
+
+    if (ratings.length === 0) {
+      return { total, average, items: [] };
+    }
 
     const authorIds = [...new Set(ratings.map((r) => r.fromUserId))];
     const authors = await this.prisma.user.findMany({
@@ -180,12 +222,14 @@ export class WorkerProfileService {
     });
     const authorMap = new Map(authors.map((a) => [a.id, a.fullName]));
 
-    return ratings.map((r) => ({
+    const items = ratings.map((r) => ({
       id: r.id,
-      clientName: authorMap.get(r.fromUserId) ?? 'Cliente Verificado',
+      clientName: this.formatReviewerName(authorMap.get(r.fromUserId)),
       rating: r.stars,
-      comment: r.comment?.trim() || 'Servicio calificado con estrellas.',
+      comment: r.comment?.trim() ?? '',
       createdAt: r.createdAt.toISOString(),
     }));
+
+    return { total, average, items };
   }
 }

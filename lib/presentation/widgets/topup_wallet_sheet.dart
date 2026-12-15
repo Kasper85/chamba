@@ -205,6 +205,12 @@ class _TopupWalletSheetContentState extends State<_TopupWalletSheetContent> {
                 }).toList(),
               ),
               const SizedBox(height: 12),
+              Text(
+                'El pago no se verifica automáticamente; Soporte puede revisarlo.',
+                textAlign: TextAlign.center,
+                style: AppTypography.labelSm.copyWith(color: AppColors.muted),
+              ),
+              const SizedBox(height: 10),
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.tertiary,
@@ -216,9 +222,9 @@ class _TopupWalletSheetContentState extends State<_TopupWalletSheetContent> {
                 ),
                 onPressed: _isSubmitting ? null : () => _topup(_selectedAmount),
                 icon: const Icon(Icons.verified_outlined, size: 20),
-                label: Text(
-                  'Ya pagué S/ ${_selectedAmount.toStringAsFixed(0)} · Validar y Recargar',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+                label: const Text(
+                  'Ya pagué · Acreditar saldo',
+                  style: TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
               if (_isSubmitting) ...[

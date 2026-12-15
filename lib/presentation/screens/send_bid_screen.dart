@@ -597,8 +597,12 @@ class _SendBidScreenState extends State<SendBidScreen> with SingleTickerProvider
               // Desglose transparente de comisión (8%) conforme a ALCANCE.md §3
               Builder(
                 builder: (context) {
-                  final commission = (_proposedAmount * 0.08);
-                  final netWorker = (_proposedAmount - commission);
+                  final commission = double.parse(
+                    (_proposedAmount * 0.08).toStringAsFixed(2),
+                  );
+                  final netWorker = double.parse(
+                    (_proposedAmount - commission).toStringAsFixed(2),
+                  );
                   return Container(
                     margin: const EdgeInsets.only(top: 10),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -617,7 +621,7 @@ class _SendBidScreenState extends State<SendBidScreen> with SingleTickerProvider
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Ofertas S/ ${_proposedAmount.toStringAsFixed(0)} → recibes S/ ${netWorker.toStringAsFixed(0)} (comisión 8%)',
+                            'Ofertas S/ ${_proposedAmount.toStringAsFixed((_proposedAmount - _proposedAmount.roundToDouble()).abs() < 0.005 ? 0 : 2)} → recibes S/ ${netWorker.toStringAsFixed((netWorker - netWorker.roundToDouble()).abs() < 0.005 ? 0 : 2)} (comisión 8%)',
                             style: AppTypography.labelSm.copyWith(
                               fontWeight: FontWeight.w700,
                               color: const Color(0xFF166534),

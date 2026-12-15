@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { WorkerProfileService } from './worker-profile.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
@@ -65,14 +65,30 @@ export class WorkerProfileController {
 
   @Get('me/reviews')
   @ApiOperation({ summary: 'Listar reseñas recibidas por el especialista autenticado' })
-  getMyReviews(@CurrentUser('sub') userId: string) {
-    return this.workerProfileService.getMyReviews(userId);
+  getMyReviews(
+    @CurrentUser() user: { id: string },
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    return this.workerProfileService.getMyReviews(
+      user.id,
+      limit !== undefined ? Number(limit) : undefined,
+      offset !== undefined ? Number(offset) : undefined,
+    );
   }
 
   @Get(':workerProfileId/reviews')
   @ApiOperation({ summary: 'Listar reseñas de un especialista' })
-  getWorkerReviews(@Param('workerProfileId') workerProfileId: string) {
-    return this.workerProfileService.getReviewsByWorkerId(workerProfileId);
+  getWorkerReviews(
+    @Param('workerProfileId') workerProfileId: string,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    return this.workerProfileService.getReviewsByWorkerId(
+      workerProfileId,
+      limit !== undefined ? Number(limit) : undefined,
+      offset !== undefined ? Number(offset) : undefined,
+    );
   }
 
   @Post('me/portfolio')

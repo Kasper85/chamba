@@ -1,3 +1,4 @@
+import '../models/worker_profile.dart';
 import 'api_client.dart';
 
 /// Servicio HTTP para direcciones guardadas, métodos de pago, portafolio y tokens FCM.
@@ -122,31 +123,58 @@ class ProfileApiService {
     return [];
   }
 
-  Future<List<Map<String, dynamic>>> getMyReviews({
-    required String token,
-  }) async {
-    final res = await apiClient.get(
-      '/api/v1/worker-profile/me/reviews',
-      token: token,
-    );
-    if (res.isSuccess && res.data is List) {
-      return (res.data as List).whereType<Map<String, dynamic>>().toList();
+  WorkerReviewsPage _parseReviewsPage(dynamic data) {
+    if (data is Map<String, dynamic>) {
+      final rawItems = (data['items'] as List?)
+              ?.whereType<Map<String, dynamic>>()
+              .toList() ??
+          <Map<String, dynamic>>[];
+      return WorkerReviewsPage(
+        total: (data['total'] as num?)?.toInt() ?? rawItems.length,
+        average: (data['average'] as num?)?.toDouble() ?? 0.0,
+        items: rawItems,
+      );
     }
-    return [];
+    if (data is List) {
+      final rawItems = data.whereType<Map<String, dynamic>>().toList();
+      return WorkerReviewsPage(
+        total: rawItems.length,
+        average: 0.0,
+        items: rawItems,
+      );
+    }
+    return const WorkerReviewsPage(total: 0, average: 0.0, items: []);
   }
 
-  Future<List<Map<String, dynamic>>> getWorkerReviews({
-    required String workerProfileId,
-    String? token,
+  Future<WorkerReviewsPage> getMyReviews({
+    required String token,
+    int limit = 5,
+    int offset = 0,
   }) async {
     final res = await apiClient.get(
-      '/api/v1/worker-profile/$workerProfileId/reviews',
+      '/api/v1/worker-profile/me/reviews?limit=$limit&offset=$offset',
       token: token,
     );
-    if (res.isSuccess && res.data is List) {
-      return (res.data as List).whereType<Map<String, dynamic>>().toList();
+    if (!res.isSuccess) {
+      throw Exception('No se pudieron cargar las reseñas (${res.statusCode}).');
     }
-    return [];
+    return _parseReviewsPage(res.data);
+  }
+
+  Future<WorkerReviewsPage> getWorkerReviews({
+    required String workerProfileId,
+    String? token,
+    int limit = 5,
+    int offset = 0,
+  }) async {
+    final res = await apiClient.get(
+      '/api/v1/worker-profile/$workerProfileId/reviews?limit=$limit&offset=$offset',
+      token: token,
+    );
+    if (!res.isSuccess) {
+      throw Exception('No se pudieron cargar las reseñas (${res.statusCode}).');
+    }
+    return _parseReviewsPage(res.data);
   }
 
   Future<Map<String, dynamic>> addPortfolioItem({

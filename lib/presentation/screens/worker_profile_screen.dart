@@ -27,7 +27,10 @@ class WorkerProfileScreen extends StatefulWidget {
 
 class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
   late List<WorkerReview> _reviews;
+  int _totalReviews = 0;
   bool _isLoadingReviews = false;
+  bool _isLoadingMoreReviews = false;
+  String? _reviewsError;
 
   AppState get appState => widget.appState;
 
@@ -35,6 +38,7 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
   void initState() {
     super.initState();
     _reviews = List<WorkerReview>.from(appState.currentWorkerProfile.reviews);
+    _totalReviews = _reviews.length;
     _loadMyReviews();
   }
 
@@ -42,17 +46,64 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
     if (AppConfig.useMockData) return;
     final token = appState.authToken;
     if (token == null || token.isEmpty) return;
-    setState(() => _isLoadingReviews = true);
+    setState(() {
+      _isLoadingReviews = true;
+      _reviewsError = null;
+    });
     try {
-      final raw = await appState.profileApi.getMyReviews(token: token);
+      final page = await appState.profileApi.getMyReviews(
+        token: token,
+        limit: 5,
+        offset: 0,
+      );
       if (!mounted) return;
-      if (raw.isNotEmpty) {
-        setState(() => _reviews = WorkerReviewsSection.parseReviews(raw));
-      }
+      setState(() {
+        _reviews = WorkerReviewsSection.parseReviews(page.items);
+        _totalReviews = page.total;
+      });
     } catch (_) {
-      // Mantiene reseñas locales si falla red
+      if (!mounted) return;
+      setState(() {
+        _reviewsError = 'No se pudieron cargar las reseñas.';
+      });
     } finally {
       if (mounted) setState(() => _isLoadingReviews = false);
+    }
+  }
+
+  Future<void> _loadAllMyReviews() async {
+    if (AppConfig.useMockData || _isLoadingMoreReviews) return;
+    final token = appState.authToken;
+    if (token == null || token.isEmpty) return;
+    setState(() {
+      _isLoadingMoreReviews = true;
+      _reviewsError = null;
+    });
+    try {
+      final accumulated = List<WorkerReview>.from(_reviews);
+      while (accumulated.length < _totalReviews) {
+        final page = await appState.profileApi.getMyReviews(
+          token: token,
+          limit: 50,
+          offset: accumulated.length,
+        );
+        if (page.items.isEmpty) break;
+        accumulated.addAll(WorkerReviewsSection.parseReviews(page.items));
+        if (page.total > _totalReviews) {
+          _totalReviews = page.total;
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _reviews = accumulated;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _reviewsError = 'No se pudieron cargar todas las reseñas.';
+      });
+    } finally {
+      if (mounted) setState(() => _isLoadingMoreReviews = false);
     }
   }
 
@@ -518,7 +569,12 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
             WorkerReviewsSection(
               title: 'Reseñas Recibidas',
               reviews: _reviews,
+              totalCount: _totalReviews,
               isLoading: _isLoadingReviews,
+              isLoadingMore: _isLoadingMoreReviews,
+              errorMessage: _reviewsError,
+              onRetry: _reviews.isEmpty ? _loadMyReviews : _loadAllMyReviews,
+              onLoadAll: _loadAllMyReviews,
               accentColor: AppColors.workerPrimary,
             ),
             const SizedBox(height: 20),

@@ -979,7 +979,7 @@ export class FinanceService {
             walletId: wallet.id,
             amount,
             type: 'DEPOSIT',
-            description: 'Carga de saldo CHAMBA',
+            description: 'Carga de saldo (QR Yape/Plin, sin verificar)',
           },
         });
 

@@ -1663,6 +1663,18 @@ export class JobsService {
       });
     }
 
+    if (toUserId === workerUserId && workerUserId) {
+      // TODO(01-notificaciones): persistir notificación en servidor cuando NotificationsService.createNotification esté disponible
+      await this.notificationsService
+        ?.sendPushToUser(
+          workerUserId,
+          'Nueva calificación recibida',
+          `Recibiste ${dto.stars} estrella${dto.stars === 1 ? '' : 's'} por "${job.title}".`,
+          { type: 'job_rated', jobRequestId: jobId, stars: String(dto.stars) },
+        )
+        .catch(() => {});
+    }
+
     this.logger.log(`⭐ Calificación registrada para chamba #${jobId} (${dto.stars} estrellas de ${userId} a ${toUserId})`);
     return rating;
   }

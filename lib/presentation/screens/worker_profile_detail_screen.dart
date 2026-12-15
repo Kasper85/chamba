@@ -30,8 +30,12 @@ class WorkerProfileDetailScreen extends StatefulWidget {
 class _WorkerProfileDetailScreenState extends State<WorkerProfileDetailScreen> {
   late List<BeforeAfterCase> _portfolioCases;
   late List<WorkerReview> _reviews;
+  int _totalReviews = 0;
   bool _isLoadingPortfolio = false;
   bool _isLoadingReviews = false;
+  bool _isLoadingMoreReviews = false;
+  String? _reviewsError;
+  String? _resolvedReviewsWorkerId;
 
   WorkerProfile get worker => widget.worker;
 
@@ -40,18 +44,20 @@ class _WorkerProfileDetailScreenState extends State<WorkerProfileDetailScreen> {
     super.initState();
     _portfolioCases = List<BeforeAfterCase>.from(widget.worker.portfolioCases);
     _reviews = List<WorkerReview>.from(widget.worker.reviews);
+    _totalReviews = _reviews.length;
+    _resolvedReviewsWorkerId = worker.id;
     _loadRemoteData();
   }
 
   Future<void> _loadRemoteData() async {
-    if (AppConfig.useMockData) return;
-    final profileApi = widget.appState?.profileApi ??
-        ProfileApiService(apiClient: ApiClient());
-    final token = widget.appState?.authToken;
+    if (AppConfig.useMockData || widget.appState == null) return;
+    final profileApi = widget.appState!.profileApi;
+    final token = widget.appState!.authToken;
 
     setState(() {
       _isLoadingPortfolio = true;
       _isLoadingReviews = true;
+      _reviewsError = null;
     });
     await Future.wait([
       _fetchPortfolio(profileApi, token),
@@ -100,25 +106,82 @@ class _WorkerProfileDetailScreenState extends State<WorkerProfileDetailScreen> {
     ProfileApiService profileApi,
     String? token,
   ) async {
+    setState(() {
+      _isLoadingReviews = true;
+      _reviewsError = null;
+    });
     try {
-      var raw = await profileApi.getWorkerReviews(
-        workerProfileId: worker.id,
+      var targetId = worker.id;
+      var page = await profileApi.getWorkerReviews(
+        workerProfileId: targetId,
         token: token,
+        limit: 5,
+        offset: 0,
       );
-      if (raw.isEmpty && worker.userId != null && worker.userId!.isNotEmpty) {
-        raw = await profileApi.getWorkerReviews(
-          workerProfileId: worker.userId!,
+      if (page.items.isEmpty &&
+          worker.userId != null &&
+          worker.userId!.isNotEmpty) {
+        targetId = worker.userId!;
+        page = await profileApi.getWorkerReviews(
+          workerProfileId: targetId,
           token: token,
+          limit: 5,
+          offset: 0,
         );
       }
       if (!mounted) return;
-      if (raw.isNotEmpty) {
-        setState(() => _reviews = WorkerReviewsSection.parseReviews(raw));
-      }
+      setState(() {
+        _resolvedReviewsWorkerId = targetId;
+        _reviews = WorkerReviewsSection.parseReviews(page.items);
+        _totalReviews = page.total;
+      });
     } catch (_) {
-      // Mantiene datos actuales si falla red
+      if (!mounted) return;
+      setState(() {
+        _reviewsError = 'No se pudieron cargar las reseñas.';
+      });
     } finally {
       if (mounted) setState(() => _isLoadingReviews = false);
+    }
+  }
+
+  Future<void> _loadAllReviews() async {
+    if (AppConfig.useMockData || _isLoadingMoreReviews) return;
+    final profileApi = widget.appState?.profileApi ??
+        ProfileApiService(apiClient: ApiClient());
+    final token = widget.appState?.authToken;
+    final targetId = _resolvedReviewsWorkerId ?? worker.id;
+
+    setState(() {
+      _isLoadingMoreReviews = true;
+      _reviewsError = null;
+    });
+    try {
+      final accumulated = List<WorkerReview>.from(_reviews);
+      while (accumulated.length < _totalReviews) {
+        final page = await profileApi.getWorkerReviews(
+          workerProfileId: targetId,
+          token: token,
+          limit: 50,
+          offset: accumulated.length,
+        );
+        if (page.items.isEmpty) break;
+        accumulated.addAll(WorkerReviewsSection.parseReviews(page.items));
+        if (page.total > _totalReviews) {
+          _totalReviews = page.total;
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _reviews = accumulated;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _reviewsError = 'No se pudieron cargar todas las reseñas.';
+      });
+    } finally {
+      if (mounted) setState(() => _isLoadingMoreReviews = false);
     }
   }
 
@@ -326,15 +389,11 @@ class _WorkerProfileDetailScreenState extends State<WorkerProfileDetailScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Radio de cobertura: ${worker.serviceRadiusKm} km',
+                              'Zona de servicio: ${worker.district}',
                               style: AppTypography.bodyLgMedium.copyWith(
                                 fontWeight: FontWeight.w700,
                                 color: AppColors.neutral,
                               ),
-                            ),
-                            Text(
-                              'Chiclayo, La Victoria, José Leonardo Ortiz, Pimentel',
-                              style: AppTypography.labelSm.copyWith(color: AppColors.muted),
                             ),
                           ],
                         ),
@@ -498,7 +557,21 @@ class _WorkerProfileDetailScreenState extends State<WorkerProfileDetailScreen> {
               // Reviews
               WorkerReviewsSection(
                 reviews: _reviews,
+                totalCount: _totalReviews,
                 isLoading: _isLoadingReviews,
+                isLoadingMore: _isLoadingMoreReviews,
+                errorMessage: _reviewsError,
+                onRetry: () {
+                  final profileApi = widget.appState?.profileApi ??
+                      ProfileApiService(apiClient: ApiClient());
+                  final token = widget.appState?.authToken;
+                  if (_reviews.isEmpty) {
+                    _fetchReviews(profileApi, token);
+                  } else {
+                    _loadAllReviews();
+                  }
+                },
+                onLoadAll: _loadAllReviews,
               ),
 
               const SizedBox(height: 24),

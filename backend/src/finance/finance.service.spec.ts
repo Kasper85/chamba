@@ -640,6 +640,7 @@ describe('FinanceService (Unit Tests)', () => {
           walletId: mockWallet.id,
           amount: 100,
           type: 'DEPOSIT',
+          description: 'Carga de saldo (QR Yape/Plin, sin verificar)',
         }),
       });
     });

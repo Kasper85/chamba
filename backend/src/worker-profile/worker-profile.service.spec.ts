@@ -13,6 +13,8 @@ describe('WorkerProfileService (Loop L9 - Persistencia disponibilidad §8 L9)', 
     },
     rating: {
       findMany: vi.fn(),
+      count: vi.fn(),
+      aggregate: vi.fn(),
     },
     user: {
       findMany: vi.fn(),
@@ -90,9 +92,13 @@ describe('WorkerProfileService (Loop L9 - Persistencia disponibilidad §8 L9)', 
   });
 
   describe('getReviewsByWorkerId', () => {
-    it('debe resolver el userId desde workerProfileId y devolver reseñas con nombre del cliente', async () => {
+    it('debe devolver { total, average, items } con nombre "Ana T.", sin datos inventados ni contacto, y paginado', async () => {
       mockPrismaService.workerProfile.findFirst.mockResolvedValue({
         userId: 'worker-user-1',
+      });
+      mockPrismaService.rating.count.mockResolvedValue(12);
+      mockPrismaService.rating.aggregate.mockResolvedValue({
+        _avg: { stars: 4.5 },
       });
       mockPrismaService.rating.findMany.mockResolvedValue([
         {
@@ -103,20 +109,102 @@ describe('WorkerProfileService (Loop L9 - Persistencia disponibilidad §8 L9)', 
           comment: 'Excelente trabajo',
           createdAt: new Date('2026-12-15T10:00:00Z'),
         },
+        {
+          id: 'rat-2',
+          fromUserId: 'client-2',
+          toUserId: 'worker-user-1',
+          stars: 4,
+          comment: null,
+          createdAt: new Date('2026-12-14T10:00:00Z'),
+        },
+        {
+          id: 'rat-3',
+          fromUserId: 'client-3',
+          toUserId: 'worker-user-1',
+          stars: 4,
+          comment: '   ',
+          createdAt: new Date('2026-12-13T10:00:00Z'),
+        },
       ]);
       mockPrismaService.user.findMany.mockResolvedValue([
         { id: 'client-1', fullName: 'Ana Torres' },
+        { id: 'client-2', fullName: 'Luis' },
+        { id: 'client-3', fullName: '' },
       ]);
 
-      const reviews = await service.getReviewsByWorkerId('wp-1');
+      const result = await service.getReviewsByWorkerId('wp-1', 3, 5);
 
-      expect(reviews).toHaveLength(1);
-      expect(reviews[0]).toEqual({
-        id: 'rat-1',
-        clientName: 'Ana Torres',
-        rating: 5,
-        comment: 'Excelente trabajo',
-        createdAt: '2026-12-15T10:00:00.000Z',
+      expect(mockPrismaService.rating.count).toHaveBeenCalledWith({
+        where: {
+          toUserId: 'worker-user-1',
+          jobRequest: {
+            worker: { userId: 'worker-user-1' },
+            clientId: { not: 'worker-user-1' },
+          },
+        },
+      });
+      expect(mockPrismaService.rating.findMany).toHaveBeenCalledWith({
+        where: {
+          toUserId: 'worker-user-1',
+          jobRequest: {
+            worker: { userId: 'worker-user-1' },
+            clientId: { not: 'worker-user-1' },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        skip: 5,
+        take: 3,
+      });
+      expect(mockPrismaService.user.findMany).toHaveBeenCalledWith({
+        where: { id: { in: ['client-1', 'client-2', 'client-3'] } },
+        select: { id: true, fullName: true },
+      });
+
+      expect(result).toEqual({
+        total: 12,
+        average: 4.5,
+        items: [
+          {
+            id: 'rat-1',
+            clientName: 'Ana T.',
+            rating: 5,
+            comment: 'Excelente trabajo',
+            createdAt: '2026-12-15T10:00:00.000Z',
+          },
+          {
+            id: 'rat-2',
+            clientName: 'Luis',
+            rating: 4,
+            comment: '',
+            createdAt: '2026-12-14T10:00:00.000Z',
+          },
+          {
+            id: 'rat-3',
+            clientName: 'Cliente',
+            rating: 4,
+            comment: '',
+            createdAt: '2026-12-13T10:00:00.000Z',
+          },
+        ],
+      });
+    });
+
+    it('debe devolver { total: 0, average: 0, items: [] } cuando no hay reseñas', async () => {
+      mockPrismaService.workerProfile.findFirst.mockResolvedValue({
+        userId: 'worker-user-1',
+      });
+      mockPrismaService.rating.count.mockResolvedValue(0);
+      mockPrismaService.rating.aggregate.mockResolvedValue({
+        _avg: { stars: null },
+      });
+      mockPrismaService.rating.findMany.mockResolvedValue([]);
+
+      const result = await service.getReviewsByWorkerId('wp-1');
+
+      expect(result).toEqual({
+        total: 0,
+        average: 0,
+        items: [],
       });
     });
   });
