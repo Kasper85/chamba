@@ -106,4 +106,19 @@ describe('SupportService & SupportController (V8)', () => {
 
     expect(guard.canActivate(ctx)).toBe(true);
   });
+
+  it('getDisputesSummary cuenta pendientes y vencidas (>48h)', async () => {
+    const now = Date.now();
+    const threeDaysAgo = new Date(now - 72 * 60 * 60 * 1000);
+    const oneHourAgo = new Date(now - 1 * 60 * 60 * 1000);
+
+    mockPrisma.dispute.findMany.mockResolvedValue([
+      { id: 'd1', status: 'ABIERTA', createdAt: threeDaysAgo },
+      { id: 'd2', status: 'EN_REVISION', createdAt: oneHourAgo },
+      { id: 'd3', status: 'RESUELTA_CLIENTE', createdAt: threeDaysAgo },
+    ]);
+
+    const summary = await (service as any).getDisputesSummary();
+    expect(summary).toEqual({ pendingCount: 2, overdueCount: 1 });
+  });
 });

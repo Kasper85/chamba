@@ -22,6 +22,7 @@ import { UpdateJobPhaseDto } from './dto/update-job-phase.dto.js';
 import { CancelJobDto } from './dto/cancel-job.dto.js';
 import { CreateRatingDto } from './dto/create-rating.dto.js';
 import { JobStateMachine, JobStatus } from '../common/job-state-machine.js';
+import { isSupportUser } from '../auth/utils/support-user.util.js';
 
 @Injectable()
 export class JobsService {
@@ -417,9 +418,7 @@ export class JobsService {
     const isAssignedWorker = requestingUser
       ? workerUserId === requestingUser.id || job.workerId === requestingUser.id
       : false;
-    const isSupport = requestingUser
-      ? requestingUser.role === 'SUPPORT' || requestingUser.role === 'ADMIN'
-      : false;
+    const isSupport = requestingUser ? isSupportUser(requestingUser) : false;
     const isDiscoveryPhase =
       job.status === JobStatus.BUSCANDO || job.status === JobStatus.NEGOCIANDO;
 
@@ -1775,9 +1774,7 @@ export class JobsService {
     const isWorker = requestingUser
       ? workerUserId === requestingUser.id || job.workerId === requestingUser.id
       : true;
-    const isSupport = requestingUser
-      ? requestingUser.role === 'SUPPORT' || requestingUser.role === 'ADMIN'
-      : true;
+    const isSupport = requestingUser ? isSupportUser(requestingUser) : true;
 
     if (requestingUser && !isClient && !isWorker && !isSupport) {
       throw new ForbiddenException('No tienes permiso para consultar el recibo de este trabajo');

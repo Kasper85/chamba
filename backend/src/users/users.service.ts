@@ -3,11 +3,14 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { JobStatus } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { isSupportUser } from '../auth/utils/support-user.util.js';
 import { ChangePasswordDto, UpdateUserDto } from './dto/update-user.dto.js';
 import {
   CreateSavedAddressDto,
@@ -16,7 +19,10 @@ import {
 
 @Injectable()
 export class UsersService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Optional() private readonly configService?: ConfigService,
+  ) {}
 
   async findMe(userId: string) {
     const user = await this.prisma.user.findUnique({
@@ -29,7 +35,10 @@ export class UsersService {
     }
 
     const { passwordHash: _, ...safeUser } = user;
-    return safeUser;
+    return {
+      ...safeUser,
+      isSupport: isSupportUser(safeUser, this.configService),
+    };
   }
 
   async updateMe(userId: string, updateDto: UpdateUserDto) {
@@ -45,7 +54,10 @@ export class UsersService {
     });
 
     const { passwordHash: _, ...safeUser } = user;
-    return safeUser;
+    return {
+      ...safeUser,
+      isSupport: isSupportUser(safeUser, this.configService),
+    };
   }
 
   async changePassword(userId: string, dto: ChangePasswordDto) {

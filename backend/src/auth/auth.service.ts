@@ -3,9 +3,11 @@ import {
   Injectable,
   ConflictException,
   Logger,
+  Optional,
   UnauthorizedException,
   InternalServerErrorException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'node:crypto';
@@ -13,6 +15,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { GoogleLoginDto, ResetPasswordDto, VerifyEmailDto } from './dto/auth-extras.dto.js';
+import { isSupportUser } from './utils/support-user.util.js';
 
 @Injectable()
 export class AuthService {
@@ -22,6 +25,7 @@ export class AuthService {
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
+    @Optional() private readonly configService?: ConfigService,
   ) {}
 
   async register(registerDto: RegisterDto) {
@@ -54,7 +58,7 @@ export class AuthService {
 
       return {
         message: 'Usuario registrado exitosamente',
-        user: safeUser,
+        user: { ...safeUser, isSupport: isSupportUser(safeUser, this.configService) },
         accessToken,
       };
     } catch {
@@ -87,7 +91,7 @@ export class AuthService {
 
     return {
       message: 'Inicio de sesión exitoso',
-      user: safeUser,
+      user: { ...safeUser, isSupport: isSupportUser(safeUser, this.configService) },
       accessToken,
     };
   }
@@ -269,7 +273,7 @@ export class AuthService {
     const accessToken = this.generateToken(safeUser.id, safeUser.email);
     return {
       message: 'Inicio de sesión con Google exitoso',
-      user: safeUser,
+      user: { ...safeUser, isSupport: isSupportUser(safeUser, this.configService) },
       accessToken,
     };
   }

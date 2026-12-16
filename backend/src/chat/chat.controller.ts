@@ -17,6 +17,7 @@ import {
 
 interface AuthenticatedUser {
   id: string;
+  email?: string;
   role: string;
 }
 
@@ -33,7 +34,7 @@ export class ChatController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('jobId') jobId: string,
   ) {
-    return this.chatService.getMessages(user.id, user.role, jobId);
+    return this.chatService.getMessages(user.id, user.role, jobId, user.email);
   }
 
   @Post()
@@ -43,7 +44,7 @@ export class ChatController {
     @Param('jobId') jobId: string,
     @Body() dto: CreateChatMessageDto,
   ) {
-    return this.chatService.createMessage(user.id, user.role, jobId, dto);
+    return this.chatService.createMessage(user.id, user.role, jobId, dto, user.email);
   }
 
   @Post(':messageId/respond')
@@ -60,6 +61,7 @@ export class ChatController {
       jobId,
       messageId,
       dto.accept,
+      user.email,
     );
   }
 }

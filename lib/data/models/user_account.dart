@@ -55,6 +55,7 @@ class UserAccount {
   final String? address;
   final String status;
   final String role;
+  final bool? _isSupport;
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final WorkerProfileData? workerProfile;
@@ -68,10 +69,12 @@ class UserAccount {
     this.address,
     this.status = 'ACTIVE',
     this.role = 'CLIENT',
+    bool? isSupport,
     this.createdAt,
     this.updatedAt,
     this.workerProfile,
-  });
+    // ignore: prefer_initializing_formals
+  }) : _isSupport = isSupport;
 
   String get avatarInitials {
     final parts = fullName.trim().split(RegExp(r'\s+'));
@@ -82,7 +85,9 @@ class UserAccount {
 
   bool get hasWorkerProfile => workerProfile != null;
 
-  bool get isSupport => role.toUpperCase() == 'SUPPORT' || role.toUpperCase() == 'ADMIN';
+  bool get isSupport =>
+      _isSupport ??
+      (role.toUpperCase() == 'SUPPORT' || role.toUpperCase() == 'ADMIN');
 
   factory UserAccount.fromJson(Map<String, dynamic> json) {
     return UserAccount(
@@ -94,6 +99,7 @@ class UserAccount {
       address: json['address'] as String?,
       status: json['status'] as String? ?? 'ACTIVE',
       role: json['role'] as String? ?? 'CLIENT',
+      isSupport: json['isSupport'] as bool?,
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'] as String)
           : null,
@@ -116,6 +122,7 @@ class UserAccount {
       'address': address,
       'status': status,
       'role': role,
+      'isSupport': isSupport,
       'createdAt':  createdAt?.toIso8601String(),
       'updatedAt': updatedAt?.toIso8601String(),
       'workerProfile': workerProfile?.toJson(),
@@ -130,6 +137,7 @@ class UserAccount {
     String? address,
     String? status,
     String? role,
+    bool? isSupport,
     WorkerProfileData? workerProfile,
   }) {
     return UserAccount(
@@ -141,6 +149,7 @@ class UserAccount {
       address: address ?? this.address,
       status: status ?? this.status,
       role: role ?? this.role,
+      isSupport: isSupport ?? _isSupport,
       createdAt: createdAt,
       updatedAt: DateTime.now(),
       workerProfile: workerProfile ?? this.workerProfile,

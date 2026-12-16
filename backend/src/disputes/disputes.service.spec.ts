@@ -520,5 +520,86 @@ describe('DisputesService (Unit Tests — ALCANCE.md §5, §8 L7)', () => {
       ).rejects.toThrow(ConflictException);
     });
   });
+
+  describe('C4 - Soporte por correo, sugerencia automática, fotos firmadas y notificaciones', () => {
+    it('soporte por SUPPORT_EMAILS (con role CLIENT) puede consultar getDisputeByJobId y recibe fotos firmadas y recomendación', async () => {
+      const prevEmails = process.env.SUPPORT_EMAILS;
+      process.env.SUPPORT_EMAILS = 'soporte.correo@chamba.pe';
+      try {
+        mockPrismaService.dispute.findFirst.mockResolvedValue({
+          id: 'disp-c4-1',
+          jobRequestId: 'job-disp-101',
+          status: 'ABIERTA',
+          reason: 'Trabajo incompleto',
+          aiRecommendation: JSON.stringify({
+            verdict: 'RELEASE_WORKER',
+            confidence: 0.88,
+            justification: 'Evidencia completa',
+          }),
+          aiConfidence: 0.88,
+          openedBy: { id: 'user-client-1', fullName: 'Ana Cliente', email: 'ana@chamba.pe' },
+          jobRequest: {
+            ...baseJob,
+            beforePhotoUrl: 'evidence/before.jpg',
+            afterPhotoUrl: 'evidence/after.jpg',
+            isPinVerified: true,
+          },
+        });
+
+        const res = await service.getDisputeByJobId('job-disp-101', {
+          id: 'support-by-email-1',
+          email: 'soporte.correo@chamba.pe',
+          role: 'CLIENT',
+        } as any);
+
+        expect(res.dispute.openedBy.email).toBe('ana@chamba.pe');
+        expect((res as any).evidence).toBeDefined();
+        expect((res as any).evidence.isPinVerified).toBe(true);
+        expect((res as any).recommendation?.verdict).toBe('RELEASE_WORKER');
+      } finally {
+        if (prevEmails === undefined) delete process.env.SUPPORT_EMAILS;
+        else process.env.SUPPORT_EMAILS = prevEmails;
+      }
+    });
+
+    it('openDispute guarda sugerencia automática al abrir y notifica a la otra parte y a soporte', async () => {
+      mockPrismaService.jobRequest.findUnique.mockResolvedValue(baseJob);
+      mockPrismaService.dispute.findFirst.mockResolvedValue(null);
+      mockPrismaService.dispute.create.mockResolvedValue({
+        id: 'disp-open-c4',
+        jobRequestId: baseJob.id,
+        openedById: 'user-client-1',
+        status: 'ABIERTA',
+      });
+      mockPrismaService.supportTicket.create.mockResolvedValue({
+        id: 'tick-open-c4',
+        status: 'ABIERTO',
+      });
+      mockPrismaService.dispute.update.mockResolvedValue({
+        id: 'disp-open-c4',
+        jobRequestId: baseJob.id,
+        openedById: 'user-client-1',
+        status: 'ABIERTA',
+        aiRecommendation: '{"verdict":"RELEASE_WORKER"}',
+        aiConfidence: 0.88,
+      });
+
+      const res = await service.openDispute('user-client-1', baseJob.id, {
+        reason: 'Trabajo incompleto',
+        statement: 'Faltó terminar',
+      });
+
+      expect(mockPrismaService.dispute.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'disp-open-c4' },
+          data: expect.objectContaining({
+            aiRecommendation: expect.any(String),
+            aiConfidence: expect.any(Number),
+          }),
+        }),
+      );
+      expect(res.dispute.aiConfidence).toBe(0.88);
+    });
+  });
 });
 

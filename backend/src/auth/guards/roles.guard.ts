@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@
 import { Reflector } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { ROLES_KEY } from '../decorators/roles.decorator.js';
+import { isSupportByEnv } from '../utils/support-user.util.js';
 
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -34,26 +35,9 @@ export class RolesGuard implements CanActivate {
       return true;
     }
 
-    // 2. Verificación de respaldo por correos o IDs de soporte en variables de entorno (sin defaults hardcodeados)
-    const supportEmailsRaw = this.configService.get<string>('SUPPORT_EMAILS', '');
-    const supportEmails = supportEmailsRaw
-      .split(',')
-      .map((e) => e.trim().toLowerCase())
-      .filter((e) => e.length > 0);
-
-    const supportIdsRaw = this.configService.get<string>('SUPPORT_USER_IDS', '');
-    const supportIds = supportIdsRaw
-      .split(',')
-      .map((id) => id.trim())
-      .filter((id) => id.length > 0);
-
-    const userEmail = (user.email ?? '').toLowerCase();
-    const isSupportByEnv =
-      (userEmail && supportEmails.includes(userEmail)) ||
-      (user.id && supportIds.includes(user.id));
-
+    // 2. Verificación de respaldo por correos o IDs de soporte en variables de entorno
     if (
-      isSupportByEnv &&
+      isSupportByEnv(user, this.configService) &&
       (requiredRoles.includes('SUPPORT') || requiredRoles.includes('ADMIN'))
     ) {
       return true;

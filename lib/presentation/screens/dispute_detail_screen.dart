@@ -97,73 +97,236 @@ class _DisputeDetailScreenState extends State<DisputeDetailScreen> {
     super.dispose();
   }
 
+  String _verdictLabel(String? verdict) {
+    switch (verdict) {
+      case 'RELEASE_WORKER':
+        return 'Liberar 100% al técnico';
+      case 'REFUND_CLIENT':
+        return 'Reembolsar 100% al cliente';
+      case 'SPLIT':
+        return 'Dividir fondos';
+      default:
+        return 'Pendiente';
+    }
+  }
+
+  String _formatDate(String? iso) {
+    if (iso == null || iso.isEmpty) return 'Fecha no disponible';
+    final parsed = DateTime.tryParse(iso)?.toLocal();
+    if (parsed == null) return iso;
+    final dd = parsed.day.toString().padLeft(2, '0');
+    final mm = parsed.month.toString().padLeft(2, '0');
+    final hh = parsed.hour.toString().padLeft(2, '0');
+    final min = parsed.minute.toString().padLeft(2, '0');
+    return '$dd/$mm/${parsed.year} $hh:$min';
+  }
+
+  ({double workerNet, double clientRefund, double commission, double serviceFee})
+      _calculateBreakdown(String verdict, int splitPercent) {
+    final agreedPrice = _disputeData?.evidence?.budget ?? _job.budget;
+    if (verdict == 'REFUND_CLIENT') {
+      return (
+        workerNet: 0.0,
+        clientRefund: agreedPrice + 2.0,
+        commission: 0.0,
+        serviceFee: 0.0,
+      );
+    }
+    if (verdict == 'RELEASE_WORKER') {
+      final commission = double.parse((agreedPrice * 0.08).toStringAsFixed(2));
+      final workerNet = double.parse((agreedPrice - commission).toStringAsFixed(2));
+      return (
+        workerNet: workerNet,
+        clientRefund: 0.0,
+        commission: commission,
+        serviceFee: 2.0,
+      );
+    }
+    final pct = splitPercent.clamp(1, 99) / 100.0;
+    final workerGross = double.parse((agreedPrice * pct).toStringAsFixed(2));
+    final clientRefund = double.parse((agreedPrice - workerGross).toStringAsFixed(2));
+    final commission = double.parse((workerGross * 0.08).toStringAsFixed(2));
+    final workerNet = double.parse((workerGross - commission).toStringAsFixed(2));
+    return (
+      workerNet: workerNet,
+      clientRefund: clientRefund,
+      commission: commission,
+      serviceFee: 2.0,
+    );
+  }
+
   void _handleResolveBySupport() {
-    final agreedPrice = _job.budget;
-    final refund50 = agreedPrice * 0.5;
-    final workerGross = agreedPrice * 0.5;
-    final commission = workerGross * 0.08;
-    final workerNet = workerGross - commission;
-    const serviceFee = 2.0;
-    final platformTotal = commission + serviceFee;
+    String selectedVerdict =
+        _disputeData?.recommendation?.verdict ?? 'SPLIT';
+    int splitPercent = 50;
+    final notesController = TextEditingController();
+    String? notesError;
+    bool isSubmitting = false;
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Resolución de Soporte (Soporte / Admin)'),
-        content: Text(
-          '¿Deseas aplicar la resolución oficial de soporte?\n\n'
-          'Veredicto: Dividir fondos al 50% / 50% según recomendación técnica.\n\n'
-          '• Devolución a cliente: S/ ${refund50.toStringAsFixed(2)}\n'
-          '• Pago a técnico: S/ ${workerNet.toStringAsFixed(2)} (neto tras 8% de comisión)\n'
-          '• Plataforma (comisión + tarifa): S/ ${platformTotal.toStringAsFixed(2)}\n\n'
-          'Los fondos serán descongelados y liquidados en el libro mayor inmutable.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.tertiary),
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              try {
-                final disputeId = _disputeData?.id.isNotEmpty == true ? _disputeData!.id : _job.id;
-                final resolved = await widget.appState.resolveDispute(
-                  disputeId: disputeId,
-                  verdict: 'SPLIT',
-                  workerSplitPercent: 50,
-                  notes: 'División equitativa 50/50 ejecutada por operador de soporte oficial.',
-                );
-                if (mounted) {
-                  setState(() {
-                    if (resolved != null) {
-                      _disputeData = resolved;
-                    }
-                    _isResolved = true;
-                    _job = _job.copyWith(status: JobStatus.completed);
-                  });
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Disputa resuelta por soporte humano. Fondos liquidados en libro mayor.'),
-                      backgroundColor: AppColors.tertiary,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final breakdown = _calculateBreakdown(selectedVerdict, splitPercent);
+          return AlertDialog(
+            title: const Text('Resolver Disputa (Soporte)'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Elige el veredicto y escribe una nota obligatoria:',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  const SizedBox(height: 8),
+                  RadioGroup<String>(
+                    groupValue: selectedVerdict,
+                    onChanged: (v) {
+                      if (v != null) {
+                        setDialogState(() => selectedVerdict = v);
+                      }
+                    },
+                    child: const Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        RadioListTile<String>(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          value: 'RELEASE_WORKER',
+                          title: Text('Liberar al técnico'),
+                        ),
+                        RadioListTile<String>(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          value: 'REFUND_CLIENT',
+                          title: Text('Reembolsar al cliente'),
+                        ),
+                        RadioListTile<String>(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          value: 'SPLIT',
+                          title: Text('Dividir (1–99%)'),
+                        ),
+                      ],
                     ),
-                  );
-                }
-              } catch (e) {
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Error al resolver disputa: $e'),
-                      backgroundColor: AppColors.sosRed,
+                  ),
+                  if (selectedVerdict == 'SPLIT') ...[
+                    Text(
+                      'Porcentaje para el técnico: $splitPercent%',
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                     ),
-                  );
-                }
-              }
-            },
-            child: const Text('Confirmar y Liquidar', style: TextStyle(color: Colors.white)),
-          ),
-        ],
+                    Slider(
+                      value: splitPercent.toDouble(),
+                      min: 1,
+                      max: 99,
+                      divisions: 98,
+                      label: '$splitPercent%',
+                      onChanged: (val) =>
+                          setDialogState(() => splitPercent = val.round()),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      'S/ ${breakdown.workerNet.toStringAsFixed(2)} al técnico, '
+                      'S/ ${breakdown.clientRefund.toStringAsFixed(2)} al cliente, '
+                      'S/ ${breakdown.commission.toStringAsFixed(2)} comisión'
+                      '${breakdown.serviceFee > 0 ? ' (+ S/ ${breakdown.serviceFee.toStringAsFixed(2)} tarifa)' : ''}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: notesController,
+                    maxLines: 3,
+                    decoration: InputDecoration(
+                      labelText: 'Nota de resolución (obligatoria)',
+                      hintText: 'Explica el motivo de tu decisión...',
+                      border: const OutlineInputBorder(),
+                      errorText: notesError,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: isSubmitting ? null : () => Navigator.of(ctx).pop(),
+                child: const Text('Cancelar'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: AppColors.tertiary),
+                onPressed: isSubmitting
+                    ? null
+                    : () async {
+                        final note = notesController.text.trim();
+                        if (note.isEmpty) {
+                          setDialogState(
+                            () => notesError = 'La nota de resolución es obligatoria',
+                          );
+                          return;
+                        }
+                        setDialogState(() => isSubmitting = true);
+                        try {
+                          final disputeId =
+                              _disputeData?.id.isNotEmpty == true
+                                  ? _disputeData!.id
+                                  : _job.id;
+                          final resolved = await widget.appState.resolveDispute(
+                            disputeId: disputeId,
+                            verdict: selectedVerdict,
+                            workerSplitPercent:
+                                selectedVerdict == 'SPLIT' ? splitPercent : null,
+                            notes: note,
+                          );
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                          if (mounted) {
+                            setState(() {
+                              if (resolved != null) {
+                                _disputeData = resolved;
+                              }
+                              _isResolved = true;
+                              _job = _job.copyWith(status: JobStatus.completed);
+                            });
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Disputa resuelta por Soporte. Fondos liquidados en libro mayor.',
+                                ),
+                                backgroundColor: AppColors.tertiary,
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          setDialogState(() => isSubmitting = false);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Error al resolver disputa: $e'),
+                                backgroundColor: AppColors.sosRed,
+                              ),
+                            );
+                          }
+                        }
+                      },
+                child: const Text(
+                  'Confirmar y Liquidar',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -283,7 +446,11 @@ class _DisputeDetailScreenState extends State<DisputeDetailScreen> {
             padding: const EdgeInsets.only(right: 16.0),
             child: Center(
               child: ChambaBadge(
-                label: _isResolved ? 'Resuelta' : 'En Disputa',
+                label: _isResolved
+                    ? 'Resuelta'
+                    : (_disputeData?.status == 'EN_REVISION'
+                        ? 'En Revisión'
+                        : 'Abierta'),
                 type: _isResolved ? ChambaBadgeType.confirmed : ChambaBadgeType.counterReceived,
               ),
             ),
@@ -306,8 +473,12 @@ class _DisputeDetailScreenState extends State<DisputeDetailScreen> {
             _buildJobSummaryCard(),
             const SizedBox(height: 18),
 
-            // Tarjeta de Recomendación de la IA (Regla Dura: Recomienda, no decide)
+            // Sugerencia automática basada en PIN y fotos
             _buildAiRecommendationCard(),
+            const SizedBox(height: 18),
+
+            // Evidencias (PIN y fotos antes/después)
+            _buildEvidenceCard(),
             const SizedBox(height: 18),
 
             // Declaraciones de las partes
@@ -318,8 +489,11 @@ class _DisputeDetailScreenState extends State<DisputeDetailScreen> {
             _buildSupportStatusCard(),
             const SizedBox(height: 24),
 
-            // Botón de resolución de soporte (SOLO visible para usuarios con rol de soporte y si no está resuelta)
-            if (widget.appState.isSupportUser && !_isResolved) ...[
+            // Botón de resolución de soporte (SOLO visible para soporte no involucrado y si no está resuelta)
+            if (widget.appState.isSupportUser &&
+                !_isResolved &&
+                widget.appState.currentUser?.id != _job.clientId &&
+                widget.appState.currentUser?.id != _job.workerId) ...[
               ChambaButton(
                 label: 'Resolver Disputa (Operador de Soporte)',
                 leadingIcon: Icons.admin_panel_settings_outlined,
@@ -423,6 +597,7 @@ class _DisputeDetailScreenState extends State<DisputeDetailScreen> {
   }
 
   Widget _buildAiRecommendationCard() {
+    final rec = _disputeData?.recommendation;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -441,92 +616,171 @@ class _DisputeDetailScreenState extends State<DisputeDetailScreen> {
                   color: AppColors.secondary.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.auto_awesome, color: AppColors.secondary, size: 20),
+                child: const Icon(Icons.fact_check_outlined, color: AppColors.secondary, size: 20),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Recomendación del Asistente IA',
+                  'Sugerencia automática basada en PIN y fotos. Soporte decide.',
                   style: AppTypography.headlineSm.copyWith(
                     fontWeight: FontWeight.w800,
-                    fontSize: 14,
+                    fontSize: 13.5,
                     color: AppColors.secondary,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.secondary.withValues(alpha: 0.3)),
-                ),
-                child: Text(
-                  'Asesoría • No vinculante',
-                  style: AppTypography.labelSm.copyWith(
-                    color: AppColors.secondary,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
             ],
           ),
           const Divider(height: 20),
-          Text(
-            'Veredicto propuesto: Dividir fondos en proporción justa (50% / 50%)',
-            style: AppTypography.bodyMdMedium.copyWith(
-              fontWeight: FontWeight.w800,
-              color: AppColors.neutral,
+          if (rec != null) ...[
+            Text(
+              'Veredicto sugerido: ${_verdictLabel(rec.verdict)} (${(rec.confidence * 100).toStringAsFixed(0)}%)',
+              style: AppTypography.bodyMdMedium.copyWith(
+                fontWeight: FontWeight.w800,
+                color: AppColors.neutral,
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Motivo: Se constató inicio presencial con código PIN, pero la culminación presenta observaciones según las fotos reportadas.',
-            style: AppTypography.bodyMd.copyWith(color: AppColors.muted, fontSize: 12.5),
-          ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(8),
+            if (rec.justification.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                rec.justification,
+                style: AppTypography.bodyMd.copyWith(color: AppColors.muted, fontSize: 12.5),
+              ),
+            ],
+          ] else
+            Text(
+              'Sin sugerencia automática registrada todavía.',
+              style: AppTypography.bodyMd.copyWith(color: AppColors.muted, fontSize: 12.5),
             ),
-            child: Row(
-              children: [
-                const Icon(Icons.info_outline, size: 16, color: AppColors.muted),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'La IA en disputas solo recomienda; nunca mueve dinero sola. Soporte humano emite la decisión final.',
-                    style: AppTypography.labelSm.copyWith(
-                      color: AppColors.muted,
-                      fontSize: 11,
-                      fontStyle: FontStyle.italic,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );
   }
 
-  Widget _buildStatementsCard() {
-    final clientStmt = _disputeData?.clientStatement ??
-        widget.initialReason ??
-        'El trabajo presentó fallas tras la salida del técnico.';
-    final workerStmt = _disputeData?.workerStatement ??
-        'Trabajo concluido según cotización y probado en sitio antes de retiro.';
+  Widget _buildEvidenceCard() {
+    final evidence = _disputeData?.evidence;
+    final isPinVerified = evidence?.isPinVerified ?? _job.isPinVerified;
+    final beforeUrl = evidence?.beforePhotoUrl ?? _job.beforePhotoTag;
+    final afterUrl = evidence?.afterPhotoUrl ?? _job.afterPhotoTag;
 
     return ChambaCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Declaraciones de las Partes (Plazo: 24 h)',
+            'Evidencia del Servicio',
+            style: AppTypography.headlineSm.copyWith(
+              fontWeight: FontWeight.w800,
+              fontSize: 14,
+              color: AppColors.neutral,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Icon(
+                isPinVerified ? Icons.verified_outlined : Icons.pin_outlined,
+                size: 18,
+                color: isPinVerified ? AppColors.tertiary : AppColors.muted,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                isPinVerified
+                    ? 'PIN presencial validado'
+                    : 'PIN presencial no validado',
+                style: AppTypography.bodyMd.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: isPinVerified ? AppColors.tertiary : AppColors.muted,
+                ),
+              ),
+            ],
+          ),
+          if ((beforeUrl != null && beforeUrl.isNotEmpty) ||
+              (afterUrl != null && afterUrl.isNotEmpty)) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                if (beforeUrl != null && beforeUrl.isNotEmpty)
+                  Expanded(
+                    child: _buildEvidencePhoto('Foto Antes', beforeUrl),
+                  ),
+                if (beforeUrl != null &&
+                    beforeUrl.isNotEmpty &&
+                    afterUrl != null &&
+                    afterUrl.isNotEmpty)
+                  const SizedBox(width: 10),
+                if (afterUrl != null && afterUrl.isNotEmpty)
+                  Expanded(
+                    child: _buildEvidencePhoto('Foto Después', afterUrl),
+                  ),
+              ],
+            ),
+          ] else ...[
+            const SizedBox(height: 8),
+            Text(
+              'Sin fotos de antes/después registradas.',
+              style: AppTypography.labelSm.copyWith(color: AppColors.muted),
+            ),
+          ],
+          if (_disputeData?.appealReason != null &&
+              _disputeData!.appealReason!.trim().isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _buildStatementBubble(
+              title: 'Apelación registrada',
+              statement: _disputeData!.appealReason!,
+              icon: Icons.gavel_outlined,
+              color: AppColors.secondary,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEvidencePhoto(String label, String url) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: AppTypography.labelSm.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Image.network(
+            url,
+            height: 96,
+            width: double.infinity,
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stackTrace) => Container(
+              height: 96,
+              color: AppColors.surfaceContainerLow,
+              alignment: Alignment.center,
+              child: const Icon(Icons.broken_image_outlined, color: AppColors.muted),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStatementsCard() {
+    final clientStmt = (_disputeData?.clientStatement?.trim().isNotEmpty == true)
+        ? _disputeData!.clientStatement!
+        : (widget.initialReason?.trim().isNotEmpty == true
+            ? widget.initialReason!
+            : 'Sin declaración registrada aún.');
+    final workerStmt = (_disputeData?.workerStatement?.trim().isNotEmpty == true)
+        ? _disputeData!.workerStatement!
+        : 'Sin declaración registrada aún.';
+
+    return ChambaCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Declaraciones de las Partes',
             style: AppTypography.headlineSm.copyWith(
               fontWeight: FontWeight.w800,
               fontSize: 14,
@@ -588,7 +842,14 @@ class _DisputeDetailScreenState extends State<DisputeDetailScreen> {
   Widget _buildSupportStatusCard() {
     final resolverDisplay = _disputeData?.resolvedBy?.fullName ??
         _disputeData?.resolvedBy?.email ??
-        'Operador de Soporte Oficial';
+        'Soporte';
+    final openedDate = _formatDate(_disputeData?.createdAt ?? _job.createdAt.toIso8601String());
+    final refundClient = _disputeData?.audit?.refundClient ??
+        _disputeData?.settlement?.refundClient ??
+        0.0;
+    final amountToWorker = _disputeData?.audit?.amountToWorker ??
+        _disputeData?.settlement?.amountToWorker ??
+        0.0;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -605,7 +866,7 @@ class _DisputeDetailScreenState extends State<DisputeDetailScreen> {
               Icon(_isResolved ? Icons.verified_user : Icons.support_agent, size: 22, color: _isResolved ? AppColors.tertiary : AppColors.primary),
               const SizedBox(width: 8),
               Text(
-                _isResolved ? 'Ticket de Soporte Resuelto' : 'Ticket de Soporte en Proceso',
+                _isResolved ? 'Caso Resuelto por Soporte' : 'Caso en Revisión de Soporte',
                 style: AppTypography.headlineSm.copyWith(
                   fontWeight: FontWeight.w800,
                   fontSize: 14,
@@ -614,7 +875,7 @@ class _DisputeDetailScreenState extends State<DisputeDetailScreen> {
               ),
               const Spacer(),
               ChambaBadge(
-                label: _isResolved ? 'Cerrado' : 'En Proceso',
+                label: _isResolved ? 'Cerrado' : 'Pendiente',
                 type: _isResolved ? ChambaBadgeType.confirmed : ChambaBadgeType.inProgress,
               ),
             ],
@@ -622,8 +883,10 @@ class _DisputeDetailScreenState extends State<DisputeDetailScreen> {
           const SizedBox(height: 8),
           Text(
             _isResolved
-                ? 'El personal de soporte ($resolverDisplay) revisó las pruebas y aplicó la resolución en el libro mayor. Caso cerrado definitivamente.'
-                : 'Soporte humano está analizando las fotos del antes/después, validación de PIN presencial y chat. Meta de resolución: 48 horas.',
+                ? 'Resuelto por $resolverDisplay. '
+                    'Cliente recibió S/ ${refundClient.toStringAsFixed(2)} y técnico recibió S/ ${amountToWorker.toStringAsFixed(2)}.'
+                    '${_disputeData?.resolutionNotes != null ? '\nNota: ${_disputeData!.resolutionNotes}' : ''}'
+                : 'Tu caso está pendiente de revisión de Soporte. Los fondos siguen en custodia.\nFecha de apertura: $openedDate',
             style: AppTypography.bodyMd.copyWith(color: AppColors.muted, fontSize: 12.5),
           ),
         ],

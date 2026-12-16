@@ -162,8 +162,7 @@ El proyecto mantiene una estricta separación de responsabilidades entre el fron
 CHAMBA/
 ├── .env.example                    # Plantilla base de variables de entorno (sin secretos)
 ├── .gitignore                      # Reglas de exclusión seguras para Flutter, Node y PostgreSQL
-├── CONTRIBUTING.md                 # Guía para el trabajo colaborativo en equipo con Git
-├── HOW_TO_RUN.md                   # Manual detallado de instalación, ejecución y despliegue físico
+├── docs/                           # Documentación y capturas del proyecto
 ├── README.md                       # Documento principal de presentación
 ├── docker-compose.yml              # PostgreSQL/PostGIS + Redis para desarrollo local
 ├── render.yaml                     # Blueprint de despliegue del backend en Render (monorepo)
@@ -316,8 +315,8 @@ npm run test
 
 Para profundizar en el trabajo con el repositorio, consulta la documentación dedicada:
 
-- 📖 **[HOW_TO_RUN.md](HOW_TO_RUN.md):** Manual completo paso a paso para clonar, configurar PostgreSQL y PostGIS en Windows, correr migraciones, vincular el emulador Android (`10.0.2.2:3000`) o celular físico, y compilar la APK debug.
-- 🤝 **[CONTRIBUTING.md](CONTRIBUTING.md):** Estándares de trabajo colaborativo para el equipo (ramas, Conventional Commits, Pull Requests, sincronización de Prisma sin perder datos y resolución de conflictos).
+- 📖 **[docs/HOW_TO_RUN.md](docs/HOW_TO_RUN.md):** Manual completo paso a paso para clonar, configurar PostgreSQL y PostGIS en Windows, correr migraciones, vincular el emulador Android (`10.0.2.2:3000`) o celular físico, y compilar la APK debug.
+- 🤝 **[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md):** Estándares de trabajo colaborativo para el equipo (ramas, Conventional Commits, Pull Requests, sincronización de Prisma sin perder datos y resolución de conflictos).
 
 ---
 

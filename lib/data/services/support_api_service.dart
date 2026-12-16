@@ -56,6 +56,17 @@ class SupportApiService {
     return Map<String, dynamic>.from(res.data as Map);
   }
 
+  Future<Map<String, dynamic>> getDisputesSummary(String token) async {
+    final res = await _apiClient.get(
+      '/api/v1/support/disputes/summary',
+      token: token,
+    );
+    if (res.data is Map) {
+      return Map<String, dynamic>.from(res.data as Map);
+    }
+    return const {'pendingCount': 0, 'overdueCount': 0};
+  }
+
   Future<List<Map<String, dynamic>>> getAllDisputes(String token) async {
     final res = await _apiClient.get(
       '/api/v1/support/disputes',
@@ -70,6 +81,7 @@ class SupportApiService {
     String disputeId, {
     required String verdict,
     required String notes,
+    int? workerSplitPercent,
   }) async {
     final res = await _apiClient.post(
       '/api/v1/disputes/$disputeId/resolve',
@@ -77,6 +89,7 @@ class SupportApiService {
       body: {
         'verdict': verdict,
         'notes': notes.trim(),
+        'workerSplitPercent': ?workerSplitPercent,
       },
     );
     return Map<String, dynamic>.from(res.data as Map);

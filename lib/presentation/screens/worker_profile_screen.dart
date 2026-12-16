@@ -505,6 +505,7 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
                 );
               },
             ),
+            SupportPendingBanner(appState: appState),
             _buildOptionTile(
               context,
               icon: Icons.help_outline_rounded,

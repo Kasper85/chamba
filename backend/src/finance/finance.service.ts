@@ -11,6 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { isSupportUser } from '../auth/utils/support-user.util.js';
 import { PaymentWebhookDto } from './dto/payment-webhook.dto.js';
 
 export interface WalletSummary {
@@ -832,7 +833,7 @@ export class FinanceService {
       ? workerUserId === requestingUser.id || job.workerId === requestingUser.id
       : true;
     const isSupport = requestingUser
-      ? requestingUser.role === 'SUPPORT' || requestingUser.role === 'ADMIN'
+      ? isSupportUser(requestingUser, this.configService)
       : true;
 
     if (requestingUser && !isClient && !isWorker && !isSupport) {

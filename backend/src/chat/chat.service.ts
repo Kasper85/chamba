@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EventsGateway } from '../events/events.gateway.js';
+import { isSupportUser } from '../auth/utils/support-user.util.js';
 import { CreateChatMessageDto } from './dto/create-chat-message.dto.js';
 
 @Injectable()
@@ -15,7 +16,12 @@ export class ChatService {
     private readonly eventsGateway: EventsGateway,
   ) {}
 
-  private async ensureAccess(userId: string, userRole: string, jobId: string) {
+  private async ensureAccess(
+    userId: string,
+    userRole: string,
+    jobId: string,
+    userEmail?: string,
+  ) {
     const job = await this.prisma.jobRequest.findUnique({
       where: { id: jobId },
       include: {
@@ -27,7 +33,7 @@ export class ChatService {
       throw new NotFoundException('Chamba no encontrada');
     }
 
-    const isSupport = userRole === 'SUPPORT' || userRole === 'ADMIN';
+    const isSupport = isSupportUser({ id: userId, email: userEmail, role: userRole });
     const isClient = job.clientId === userId;
     const isAssignedWorker = job.worker?.userId === userId;
 
@@ -38,8 +44,8 @@ export class ChatService {
     return { job, isAssignedWorker };
   }
 
-  async getMessages(userId: string, userRole: string, jobId: string) {
-    await this.ensureAccess(userId, userRole, jobId);
+  async getMessages(userId: string, userRole: string, jobId: string, userEmail?: string) {
+    await this.ensureAccess(userId, userRole, jobId, userEmail);
 
     return this.prisma.chatMessage.findMany({
       where: { jobRequestId: jobId },
@@ -52,11 +58,13 @@ export class ChatService {
     userRole: string,
     jobId: string,
     dto: CreateChatMessageDto,
+    userEmail?: string,
   ) {
     const { isAssignedWorker } = await this.ensureAccess(
       userId,
       userRole,
       jobId,
+      userEmail,
     );
 
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
@@ -96,8 +104,9 @@ export class ChatService {
     jobId: string,
     messageId: string,
     accept: boolean,
+    userEmail?: string,
   ) {
-    await this.ensureAccess(userId, userRole, jobId);
+    await this.ensureAccess(userId, userRole, jobId, userEmail);
 
     const message = await this.prisma.chatMessage.findUnique({
       where: { id: messageId },

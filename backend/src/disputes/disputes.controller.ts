@@ -87,7 +87,7 @@ export class DisputesController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Consultar estado, resolución y liquidación contable de disputa por jobId (§5, §8 L14)' })
   async getDisputeByJobId(
-    @CurrentUser() user: { id: string; role?: string },
+    @CurrentUser() user: { id: string; email?: string; role?: string },
     @Param('jobId') jobId: string,
   ) {
     return this.disputesService.getDisputeByJobId(jobId, user);
@@ -98,7 +98,7 @@ export class DisputesController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Consultar detalle de disputa por disputeId con auditoría (§5, §8 L14)' })
   async getDisputeById(
-    @CurrentUser() user: { id: string; role?: string },
+    @CurrentUser() user: { id: string; email?: string; role?: string },
     @Param('id') id: string,
   ) {
     return this.disputesService.getDisputeById(id, user);

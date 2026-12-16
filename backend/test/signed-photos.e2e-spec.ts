@@ -69,6 +69,16 @@ describe('Signed Photos API Flow (e2e - C3)', () => {
         return null;
       }),
     },
+    notification: {
+      findFirst: vi.fn().mockResolvedValue(null),
+      create: vi.fn().mockImplementation(async ({ data }) => ({
+        id: 'notif-e2e-1',
+        isRead: false,
+        readAt: null,
+        createdAt: new Date(),
+        ...data,
+      })),
+    },
   };
 
   beforeAll(async () => {

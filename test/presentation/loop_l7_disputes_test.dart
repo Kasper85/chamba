@@ -50,12 +50,14 @@ void main() {
       expect(find.text('Fondos Congelados en Custodia'), findsOneWidget);
       expect(find.textContaining('Los S/ 90.00 depositados no se liberarán'), findsOneWidget);
 
-      // Regla dura de IA explícita
-      expect(find.text('Recomendación del Asistente IA'), findsOneWidget);
-      expect(find.textContaining('La IA en disputas solo recomienda; nunca mueve dinero sola'), findsOneWidget);
+      // Sugerencia automática sin textos fijos falsos ni mención a IA
+      expect(find.text('Sugerencia automática basada en PIN y fotos. Soporte decide.'), findsOneWidget);
+      expect(find.text('Recomendación del Asistente IA'), findsNothing);
+      expect(find.textContaining('se constató inicio presencial'), findsNothing);
+      expect(find.textContaining('Meta de resolución: 48 horas'), findsNothing);
 
-      // Ticket de soporte
-      expect(find.text('Ticket de Soporte en Proceso'), findsOneWidget);
+      // Ticket de soporte honesto
+      expect(find.textContaining('Tu caso está pendiente de revisión de Soporte. Los fondos siguen en custodia'), findsOneWidget);
 
       // Botón de apelación
       expect(find.text('Presentar Apelación Única'), findsOneWidget);

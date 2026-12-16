@@ -96,6 +96,70 @@ class DisputeResolverInfo {
   }
 }
 
+class DisputeRecommendation {
+  final String verdict;
+  final double confidence;
+  final String justification;
+  final String? generatedAt;
+  final String? auditNote;
+
+  const DisputeRecommendation({
+    required this.verdict,
+    required this.confidence,
+    required this.justification,
+    this.generatedAt,
+    this.auditNote,
+  });
+
+  factory DisputeRecommendation.fromJson(Map<String, dynamic> json) {
+    return DisputeRecommendation(
+      verdict: json['verdict'] as String? ?? 'SPLIT',
+      confidence: (json['confidence'] as num?)?.toDouble() ?? 0.0,
+      justification: json['justification'] as String? ?? '',
+      generatedAt: json['generatedAt']?.toString(),
+      auditNote: json['auditNote']?.toString(),
+    );
+  }
+}
+
+class DisputeEvidence {
+  final String? title;
+  final double? budget;
+  final String? district;
+  final String? status;
+  final bool isPinVerified;
+  final String? beforePhotoUrl;
+  final String? afterPhotoUrl;
+  final String? clientName;
+  final String? workerName;
+
+  const DisputeEvidence({
+    this.title,
+    this.budget,
+    this.district,
+    this.status,
+    this.isPinVerified = false,
+    this.beforePhotoUrl,
+    this.afterPhotoUrl,
+    this.clientName,
+    this.workerName,
+  });
+
+  factory DisputeEvidence.fromJson(Map<String, dynamic> json) {
+    return DisputeEvidence(
+      title: json['title']?.toString(),
+      budget: (json['budget'] as num?)?.toDouble(),
+      district: json['district']?.toString(),
+      status: json['status']?.toString(),
+      isPinVerified: json['isPinVerified'] as bool? ?? false,
+      beforePhotoUrl: json['beforePhotoUrl']?.toString(),
+      afterPhotoUrl: json['afterPhotoUrl']?.toString(),
+      clientName: json['clientName']?.toString(),
+      workerName: json['workerName']?.toString(),
+    );
+  }
+}
+
 class DisputeDetailData {
   final String id;
   final String jobId;
@@ -105,9 +169,14 @@ class DisputeDetailData {
   final String? workerStatement;
   final String? resolutionNotes;
   final String? resolvedAt;
+  final String? createdAt;
+  final String? appealReason;
+  final double? workerSplitPercent;
   final DisputeSettlement? settlement;
   final DisputeAuditInfo? audit;
   final DisputeResolverInfo? resolvedBy;
+  final DisputeRecommendation? recommendation;
+  final DisputeEvidence? evidence;
   final int appealsCount;
 
   const DisputeDetailData({
@@ -119,9 +188,14 @@ class DisputeDetailData {
     this.workerStatement,
     this.resolutionNotes,
     this.resolvedAt,
+    this.createdAt,
+    this.appealReason,
+    this.workerSplitPercent,
     this.settlement,
     this.audit,
     this.resolvedBy,
+    this.recommendation,
+    this.evidence,
     this.appealsCount = 0,
   });
 
@@ -146,6 +220,9 @@ class DisputeDetailData {
       workerStatement: disputeMap['workerStatement'] as String?,
       resolutionNotes: disputeMap['resolutionNotes'] as String?,
       resolvedAt: disputeMap['resolvedAt']?.toString(),
+      createdAt: disputeMap['createdAt']?.toString(),
+      appealReason: disputeMap['appealReason'] as String?,
+      workerSplitPercent: (disputeMap['workerSplitPercent'] as num?)?.toDouble(),
       settlement: json['settlement'] != null
           ? DisputeSettlement.fromJson(json['settlement'] as Map<String, dynamic>)
           : null,
@@ -154,6 +231,14 @@ class DisputeDetailData {
           : null,
       resolvedBy: json['resolvedBy'] != null
           ? DisputeResolverInfo.fromJson(json['resolvedBy'] as Map<String, dynamic>)
+          : null,
+      recommendation: json['recommendation'] is Map<String, dynamic>
+          ? DisputeRecommendation.fromJson(
+              json['recommendation'] as Map<String, dynamic>,
+            )
+          : null,
+      evidence: json['evidence'] is Map<String, dynamic>
+          ? DisputeEvidence.fromJson(json['evidence'] as Map<String, dynamic>)
           : null,
     );
   }
@@ -200,6 +285,23 @@ class DisputesApiService {
     try {
       final response = await apiClient.get(
         '/api/v1/disputes/jobs/$jobId',
+        token: token,
+      );
+      if (response.data is Map<String, dynamic>) {
+        return DisputeDetailData.fromJson(response.data as Map<String, dynamic>);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<DisputeDetailData?> getDisputeById({
+    required String disputeId,
+    String? token,
+  }) async {
+    if (token == null || token.isEmpty) return null;
+    try {
+      final response = await apiClient.get(
+        '/api/v1/disputes/$disputeId',
         token: token,
       );
       if (response.data is Map<String, dynamic>) {

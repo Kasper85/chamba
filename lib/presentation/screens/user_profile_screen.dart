@@ -323,6 +323,7 @@ class UserProfileScreen extends StatelessWidget {
                   : 'Sin DNI declarado',
               onTap: () => _showDniVerificationModal(context),
             ),
+            SupportPendingBanner(appState: appState),
             _buildOptionTile(
               context,
               icon: Icons.help_outline,

@@ -5,9 +5,117 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/phone_launcher.dart';
 import '../../core/widgets/chamba_button.dart';
+import '../../data/models/job_request.dart';
 import '../../data/services/api_client.dart';
 import '../../data/services/support_api_service.dart';
 import '../state/app_state.dart';
+import 'dispute_detail_screen.dart';
+
+class SupportPendingBanner extends StatefulWidget {
+  final AppState appState;
+  final SupportApiService? supportApi;
+
+  const SupportPendingBanner({
+    super.key,
+    required this.appState,
+    this.supportApi,
+  });
+
+  @override
+  State<SupportPendingBanner> createState() => _SupportPendingBannerState();
+}
+
+class _SupportPendingBannerState extends State<SupportPendingBanner> {
+  int? _pendingCount;
+  int _overdueCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSummary();
+  }
+
+  Future<void> _loadSummary() async {
+    if (!widget.appState.isSupportUser) return;
+    final token = widget.appState.authToken;
+    if (token == null || widget.appState.authState.useMockData) return;
+    try {
+      final api = widget.supportApi ?? SupportApiService();
+      final summary = await api.getDisputesSummary(token);
+      if (!mounted) return;
+      setState(() {
+        _pendingCount = (summary['pendingCount'] as num?)?.toInt() ?? 0;
+        _overdueCount = (summary['overdueCount'] as num?)?.toInt() ?? 0;
+      });
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.appState.isSupportUser) return const SizedBox.shrink();
+    final pending = _pendingCount;
+    final hasOverdue = _overdueCount > 0;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: hasOverdue
+            ? const Color(0xFFFEF2F2)
+            : AppColors.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: hasOverdue
+              ? AppColors.sosRed.withValues(alpha: 0.35)
+              : AppColors.primary.withValues(alpha: 0.25),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.admin_panel_settings_outlined,
+            color: hasOverdue ? AppColors.sosRed : AppColors.primary,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  pending == null
+                      ? 'Cuenta de Soporte activa'
+                      : '$pending disputas esperando revisión',
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                ),
+                if (hasOverdue)
+                  Text(
+                    '$_overdueCount Vencida (>48 h)',
+                    style: const TextStyle(
+                      color: AppColors.sosRed,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => SupportPanelScreen(
+                    appState: widget.appState,
+                    supportApi: widget.supportApi ?? SupportApiService(),
+                  ),
+                ),
+              );
+            },
+            child: const Text('Panel'),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class SupportScreen extends StatefulWidget {
   final AppState appState;
@@ -32,6 +140,8 @@ class _SupportScreenState extends State<SupportScreen> {
   bool _isLoading = false;
   bool _isSubmitting = false;
   bool _hasSupportAccess = false;
+  int _pendingDisputesCount = 0;
+  int _overdueDisputesCount = 0;
   String? _loadError;
   List<Map<String, dynamic>> _myTickets = [];
 
@@ -60,17 +170,30 @@ class _SupportScreenState extends State<SupportScreen> {
 
     try {
       final tickets = await _supportApi.getMyTickets(token);
-      bool supportAccess = false;
+      bool supportAccess = widget.appState.isSupportUser;
+      int pendingCount = 0;
+      int overdueCount = 0;
       try {
-        await _supportApi.getAllTickets(token);
+        final summary = await _supportApi.getDisputesSummary(token);
         supportAccess = true;
+        pendingCount = (summary['pendingCount'] as num?)?.toInt() ?? 0;
+        overdueCount = (summary['overdueCount'] as num?)?.toInt() ?? 0;
       } catch (_) {
-        supportAccess = false;
+        if (!supportAccess) {
+          try {
+            await _supportApi.getAllTickets(token);
+            supportAccess = true;
+          } catch (_) {
+            supportAccess = false;
+          }
+        }
       }
       if (!mounted) return;
       setState(() {
         _myTickets = tickets;
         _hasSupportAccess = supportAccess;
+        _pendingDisputesCount = pendingCount;
+        _overdueDisputesCount = overdueCount;
         _isLoading = false;
       });
     } catch (e) {
@@ -178,10 +301,13 @@ class _SupportScreenState extends State<SupportScreen> {
                   children: [
                     const Icon(Icons.support_agent, color: AppColors.primary),
                     const SizedBox(width: 12),
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Tienes permisos de Soporte. Puedes gestionar tickets y disputas.',
-                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                        _pendingDisputesCount > 0
+                            ? 'Soporte: $_pendingDisputesCount disputas pendientes'
+                                '${_overdueDisputesCount > 0 ? ' ($_overdueDisputesCount vencidas >48h)' : ''}.'
+                            : 'Tienes permisos de Soporte. Puedes gestionar tickets y disputas.',
+                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                       ),
                     ),
                     TextButton(
@@ -408,6 +534,8 @@ class _SupportPanelScreenState extends State<SupportPanelScreen> {
   String? _error;
   List<Map<String, dynamic>> _tickets = [];
   List<Map<String, dynamic>> _disputes = [];
+  int _pendingCount = 0;
+  int _overdueCount = 0;
 
   @override
   void initState() {
@@ -416,7 +544,8 @@ class _SupportPanelScreenState extends State<SupportPanelScreen> {
   }
 
   Future<void> _loadPanel() async {
-    final token = widget.appState.authToken;
+    final token = widget.appState.authToken ??
+        (widget.appState.authState.useMockData ? 'mock-token' : null);
     if (token == null) return;
     setState(() {
       _isLoading = true;
@@ -425,10 +554,25 @@ class _SupportPanelScreenState extends State<SupportPanelScreen> {
     try {
       final tickets = await widget.supportApi.getAllTickets(token);
       final disputes = await widget.supportApi.getAllDisputes(token);
+      Map<String, dynamic>? summary;
+      try {
+        summary = await widget.supportApi.getDisputesSummary(token);
+      } catch (_) {}
+
+      final computedPending = disputes.where((d) {
+        final s = d['status']?.toString() ?? '';
+        return s == 'ABIERTA' || s == 'EN_REVISION';
+      }).length;
+      final computedOverdue = disputes.where(_isDisputeOverdue).length;
+
       if (!mounted) return;
       setState(() {
         _tickets = tickets;
         _disputes = disputes;
+        _pendingCount =
+            (summary?['pendingCount'] as num?)?.toInt() ?? computedPending;
+        _overdueCount =
+            (summary?['overdueCount'] as num?)?.toInt() ?? computedOverdue;
         _isLoading = false;
       });
     } on ApiException catch (e) {
@@ -446,6 +590,56 @@ class _SupportPanelScreenState extends State<SupportPanelScreen> {
     }
   }
 
+  bool _isDisputeOverdue(Map<String, dynamic> d) {
+    if (d['isOverdue'] == true) return true;
+    final status = d['status']?.toString() ?? '';
+    if (status != 'ABIERTA' && status != 'EN_REVISION') return false;
+    final created = DateTime.tryParse(d['createdAt']?.toString() ?? '');
+    if (created == null) return false;
+    return DateTime.now().difference(created).inHours >= 48;
+  }
+
+  JobRequest _jobFromDisputeMap(Map<String, dynamic> d) {
+    final job = d['jobRequest'] as Map? ?? const {};
+    final client = job['client'] as Map? ?? const {};
+    final worker = job['worker'] as Map? ?? const {};
+    final workerUser = worker['user'] as Map? ?? const {};
+    final rawStatus = job['status']?.toString() ?? 'EN_DISPUTA';
+    final status = rawStatus == 'COMPLETADA'
+        ? JobStatus.completed
+        : rawStatus == 'CANCELADA'
+            ? JobStatus.cancelled
+            : JobStatus.inDispute;
+    final parsedBudget =
+        double.tryParse(job['budget']?.toString() ?? '') ?? 0.0;
+    final parsedAgreedPrice = job['agreedPrice'] != null
+        ? double.tryParse(job['agreedPrice'].toString())
+        : null;
+    return JobRequest(
+      id: (job['id'] ?? d['jobRequestId'] ?? '').toString(),
+      title: job['title']?.toString() ?? 'Disputa',
+      categoryId: 'general',
+      categoryName: 'Servicio',
+      description: d['reason']?.toString() ?? '',
+      budget: parsedAgreedPrice ?? parsedBudget,
+      district: job['district']?.toString() ?? 'Chiclayo',
+      address: '',
+      distanceKm: 0.0,
+      urgency: 'NORMAL',
+      status: status,
+      createdAt: DateTime.tryParse(d['createdAt']?.toString() ?? '') ??
+          DateTime.now(),
+      clientId: client['id']?.toString() ?? '',
+      clientName: client['fullName']?.toString() ?? 'Cliente',
+      confirmationCode: '',
+      workerId: workerUser['id']?.toString(),
+      workerName: workerUser['fullName']?.toString(),
+      isPinVerified: job['isPinVerified'] == true,
+      beforePhotoTag: job['beforePhotoUrl']?.toString(),
+      afterPhotoTag: job['afterPhotoUrl']?.toString(),
+    );
+  }
+
   Future<void> _changeTicketStatus(String ticketId, String status) async {
     final token = widget.appState.authToken;
     if (token == null) return;
@@ -460,29 +654,19 @@ class _SupportPanelScreenState extends State<SupportPanelScreen> {
     }
   }
 
-  Future<void> _resolveDispute(String disputeId, String verdict) async {
-    final token = widget.appState.authToken;
-    if (token == null) return;
-    try {
-      await widget.supportApi.resolveDispute(
-        token,
-        disputeId,
-        verdict: verdict,
-        notes: 'Resuelto desde Panel de Soporte',
-      );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Disputa resuelta correctamente.'),
-          backgroundColor: AppColors.tertiary,
+  Future<void> _openDisputeDetail(Map<String, dynamic> d) async {
+    final job = _jobFromDisputeMap(d);
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => DisputeDetailScreen(
+          appState: widget.appState,
+          job: job,
+          initialReason: d['reason']?.toString(),
         ),
-      );
-      await _loadPanel();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error resolviendo disputa: $e')),
-      );
+      ),
+    );
+    if (mounted) {
+      _loadPanel();
     }
   }
 
@@ -575,52 +759,102 @@ class _SupportPanelScreenState extends State<SupportPanelScreen> {
                         );
                       }),
                       const SizedBox(height: 16),
-                      Text(
-                        'Disputas (${_disputes.length})',
-                        style: AppTypography.headlineSm.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primary,
-                        ),
+                      Row(
+                        children: [
+                          Text(
+                            'Disputas (${_disputes.length})',
+                            style: AppTypography.headlineSm.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            '$_pendingCount pendientes'
+                            '${_overdueCount > 0 ? ' • $_overdueCount vencidas' : ''}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: _overdueCount > 0
+                                  ? AppColors.sosRed
+                                  : AppColors.muted,
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       ..._disputes.map((d) {
-                        final id = d['id']?.toString() ?? '';
                         final status = d['status']?.toString() ?? '';
                         final job = d['jobRequest'] as Map?;
+                        final overdue = _isDisputeOverdue(d);
                         return Card(
                           margin: const EdgeInsets.only(bottom: 10),
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  job?['title']?.toString() ?? 'Disputa',
-                                  style: const TextStyle(fontWeight: FontWeight.bold),
-                                ),
-                                Text(
-                                  'Estado: $status • S/ ${job?['budget'] ?? '-'}',
-                                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(d['reason']?.toString() ?? ''),
-                                if (status == 'ABIERTA' || status == 'EN_REVISION') ...[
-                                  const SizedBox(height: 8),
-                                  Wrap(
-                                    spacing: 8,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => _openDisputeDetail(d),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
                                     children: [
-                                      OutlinedButton(
-                                        onPressed: () => _resolveDispute(id, 'REFUND_CLIENT'),
-                                        child: const Text('Reembolsar Cliente'),
+                                      Expanded(
+                                        child: Text(
+                                          job?['title']?.toString() ?? 'Disputa',
+                                          style: const TextStyle(fontWeight: FontWeight.bold),
+                                        ),
                                       ),
-                                      ElevatedButton(
-                                        onPressed: () => _resolveDispute(id, 'RELEASE_WORKER'),
-                                        child: const Text('Liberar Técnico'),
+                                      if (overdue)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFFEE2E2),
+                                            borderRadius: BorderRadius.circular(8),
+                                          ),
+                                          child: const Text(
+                                            'Vencida',
+                                            style: TextStyle(
+                                              color: AppColors.sosRed,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Estado: $status • S/ ${job?['budget'] ?? '-'}',
+                                    style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(d['reason']?.toString() ?? ''),
+                                  const SizedBox(height: 6),
+                                  const Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        'Abrir detalle',
+                                        style: TextStyle(
+                                          color: AppColors.primary,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      SizedBox(width: 4),
+                                      Icon(
+                                        Icons.chevron_right,
+                                        size: 16,
+                                        color: AppColors.primary,
                                       ),
                                     ],
                                   ),
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                         );

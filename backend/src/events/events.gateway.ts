@@ -18,6 +18,7 @@ import { SendBidDto } from './dto/send-bid.dto.js';
 import { JoinJobRoomDto } from './dto/join-job-room.dto.js';
 import { WsJwtGuard } from './guards/ws-jwt.guard.js';
 import { getJwtSecret } from '../common/jwt-secret.js';
+import { isSupportUser } from '../auth/utils/support-user.util.js';
 
 export interface AuthenticatedUserPayload {
   sub: string;
@@ -149,7 +150,7 @@ export class EventsGateway
         const isClient = job.clientId === userId;
         const workerUserId = job.worker?.userId || job.worker?.user?.id;
         const isAssignedWorker = workerUserId === userId || job.workerId === userId;
-        const isSupport = user?.role === 'SUPPORT' || user?.role === 'ADMIN';
+        const isSupport = isSupportUser(user, this.configService);
 
         const isDiscoveryPhase = job.status === 'BUSCANDO' || job.status === 'NEGOCIANDO';
 
@@ -313,7 +314,7 @@ export class EventsGateway
         const isClient = job.clientId === userId;
         const workerUserId = job.worker?.userId || job.worker?.user?.id;
         const isAssignedWorker = workerUserId === userId || job.workerId === userId;
-        const isSupport = user?.role === 'SUPPORT' || user?.role === 'ADMIN';
+        const isSupport = isSupportUser(user, this.configService);
 
         let isBidder = false;
         if (

@@ -57,6 +57,14 @@ export class SupportController {
     return this.supportService.updateTicketStatus(id, dto.status);
   }
 
+  @Get('disputes/summary')
+  @UseGuards(RolesGuard)
+  @Roles('SUPPORT', 'ADMIN')
+  @ApiOperation({ summary: 'Resumen de disputas pendientes y vencidas (>48h) para soporte' })
+  getDisputesSummary() {
+    return this.supportService.getDisputesSummary();
+  }
+
   @Get('disputes')
   @UseGuards(RolesGuard)
   @Roles('SUPPORT', 'ADMIN')

@@ -7,11 +7,18 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EventsGateway } from '../events/events.gateway.js';
 import { FinanceService } from '../finance/finance.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { StorageService } from '../storage/storage.service.js';
+import {
+  getSupportEmails,
+  getSupportUserIds,
+  isSupportUser,
+} from '../auth/utils/support-user.util.js';
 import { JobStateMachine, JobStatus } from '../common/job-state-machine.js';
 import { OpenDisputeDto } from './dto/open-dispute.dto.js';
 import { ResolveDisputeDto, DisputeVerdict } from './dto/resolve-dispute.dto.js';
@@ -26,7 +33,129 @@ export class DisputesService {
     private readonly financeService: FinanceService,
     private readonly eventsGateway?: EventsGateway,
     @Optional() private readonly notificationsService?: NotificationsService,
+    @Optional() private readonly storageService?: StorageService,
+    @Optional() private readonly configService?: ConfigService,
   ) {}
+
+  private async signMediaUrl(url: string | null | undefined): Promise<string | null> {
+    if (!url) return null;
+    if (!this.storageService) return url;
+    return this.storageService.createPresignedReadUrl(url);
+  }
+
+  private buildRecommendation(job: {
+    isPinVerified?: boolean | null;
+    beforePhotoUrl?: string | null;
+    afterPhotoUrl?: string | null;
+  }) {
+    const hasPinVerified = Boolean(job.isPinVerified);
+    const hasBeforePhoto = Boolean(job.beforePhotoUrl);
+    const hasAfterPhoto = Boolean(job.afterPhotoUrl);
+
+    let verdict: DisputeVerdict = DisputeVerdict.SPLIT;
+    let confidence = 0.70;
+    let justification = '';
+
+    if (hasPinVerified && hasBeforePhoto && hasAfterPhoto) {
+      verdict = DisputeVerdict.RELEASE_WORKER;
+      confidence = 0.88;
+      justification =
+        'Evidencia fotográfica completa (antes y después) y PIN de 4 dígitos validado presencialmente en puerta. El servicio cuenta con constancia de culminación.';
+    } else if (!hasAfterPhoto && !hasPinVerified) {
+      verdict = DisputeVerdict.REFUND_CLIENT;
+      confidence = 0.92;
+      justification =
+        'No se registra validación presencial de PIN ni foto de labor concluida. Procede el reembolso total de los fondos en custodia al cliente.';
+    } else {
+      verdict = DisputeVerdict.SPLIT;
+      confidence = 0.75;
+      justification =
+        'Intervención parcial confirmada. Se recomienda dividir los fondos en custodia proporcionalmente (50% técnico / 50% cliente).';
+    }
+
+    return {
+      verdict,
+      confidence,
+      justification,
+      generatedAt: new Date().toISOString(),
+      auditNote: 'Sugerencia automática basada en PIN y fotos. Soporte decide.',
+    };
+  }
+
+  private async saveRecommendation(
+    disputeId: string,
+    job: {
+      isPinVerified?: boolean | null;
+      beforePhotoUrl?: string | null;
+      afterPhotoUrl?: string | null;
+    },
+  ) {
+    const rec = this.buildRecommendation(job);
+    const aiReport = JSON.stringify(rec);
+    const updated = await this.prisma.dispute.update({
+      where: { id: disputeId },
+      data: {
+        aiRecommendation: aiReport,
+        aiConfidence: rec.confidence,
+      },
+    });
+    return { rec, updated };
+  }
+
+  private parseRecommendation(raw: string | null | undefined) {
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as {
+        verdict: string;
+        confidence?: number;
+        justification?: string;
+        generatedAt?: string;
+        auditNote?: string;
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private async notifySupportUsers(params: {
+    excludeUserIds: string[];
+    type: string;
+    title: string;
+    body: string;
+    jobRequestId: string;
+    disputeId: string;
+  }) {
+    if (!this.notificationsService || typeof this.prisma.user?.findMany !== 'function') {
+      return;
+    }
+    const supportEmails = getSupportEmails(this.configService);
+    const supportIds = getSupportUserIds(this.configService);
+    const supportUsers = await this.prisma.user.findMany({
+      where: {
+        OR: [
+          { role: { in: ['SUPPORT', 'ADMIN'] } },
+          ...(supportEmails.length > 0
+            ? [{ email: { in: supportEmails, mode: 'insensitive' as const } }]
+            : []),
+          ...(supportIds.length > 0 ? [{ id: { in: supportIds } }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+
+    const excluded = new Set(params.excludeUserIds);
+    for (const sUser of supportUsers) {
+      if (excluded.has(sUser.id)) continue;
+      await this.notificationsService.createNotification({
+        userId: sUser.id,
+        type: params.type,
+        title: params.title,
+        body: params.body,
+        jobRequestId: params.jobRequestId,
+        disputeId: params.disputeId,
+      });
+    }
+  }
 
   /**
    * Abre una disputa para una chamba (§5, §8 L7):
@@ -113,11 +242,14 @@ export class DisputesService {
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
 
+    const { updated: disputeWithRec } = await this.saveRecommendation(dispute.id, job);
+    const finalDispute = disputeWithRec ?? dispute;
+
     if (this.eventsGateway?.server) {
       const room = `job:${jobId}`;
       this.eventsGateway.server.to(room).emit('disputeOpened', {
         jobRequestId: jobId,
-        disputeId: dispute.id,
+        disputeId: finalDispute.id,
         ticketId: ticket.id,
         openedBy: userId,
         reason: dto.reason,
@@ -133,14 +265,25 @@ export class DisputesService {
         title: 'Se abrió una disputa',
         body: `Hay una disputa en "${job.title}". Los fondos quedan en custodia hasta que Soporte resuelva.`,
         jobRequestId: jobId,
-        disputeId: dispute.id,
+        disputeId: finalDispute.id,
       });
     }
 
-    this.logger.warn(`⚖️ Disputa #${dispute.id} abierta para chamba #${jobId} por usuario ${userId}. Fondos congelados.`);
+    await this.notifySupportUsers({
+      excludeUserIds: [job.clientId, workerUserId].filter(
+        (id): id is string => Boolean(id),
+      ),
+      type: 'DISPUTE_OPENED',
+      title: 'Nueva disputa abierta',
+      body: `Se abrió una disputa en "${job.title}". Requiere revisión de Soporte.`,
+      jobRequestId: jobId,
+      disputeId: finalDispute.id,
+    });
+
+    this.logger.warn(`⚖️ Disputa #${finalDispute.id} abierta para chamba #${jobId} por usuario ${userId}. Fondos congelados.`);
 
     return {
-      dispute,
+      dispute: finalDispute,
       ticket,
     };
   }
@@ -215,54 +358,14 @@ export class DisputesService {
       }
     }
 
-    const job = dispute.jobRequest;
-    const hasPinVerified = job.isPinVerified;
-    const hasBeforePhoto = Boolean(job.beforePhotoUrl);
-    const hasAfterPhoto = Boolean(job.afterPhotoUrl);
+    const { rec } = await this.saveRecommendation(disputeId, dispute.jobRequest);
 
-    let verdict: DisputeVerdict = DisputeVerdict.SPLIT;
-    let confidence = 0.70;
-    let justification = '';
-
-    if (hasPinVerified && hasBeforePhoto && hasAfterPhoto) {
-      verdict = DisputeVerdict.RELEASE_WORKER;
-      confidence = 0.88;
-      justification =
-        'Evidencia fotográfica completa (antes y después) y PIN de 4 dígitos validado presencialmente en puerta. El servicio cuenta con constancia de culminación.';
-    } else if (!hasAfterPhoto && !hasPinVerified) {
-      verdict = DisputeVerdict.REFUND_CLIENT;
-      confidence = 0.92;
-      justification =
-        'No se registra validación presencial de PIN ni foto de labor concluida. Procede el reembolso total de los fondos en custodia al cliente.';
-    } else {
-      verdict = DisputeVerdict.SPLIT;
-      confidence = 0.75;
-      justification =
-        'Intervención parcial confirmada. Se recomienda dividir los fondos en custodia proporcionalmente (50% técnico / 50% cliente).';
-    }
-
-    const aiReport = JSON.stringify({
-      verdict,
-      confidence,
-      justification,
-      generatedAt: new Date().toISOString(),
-      auditNote: 'Recomendación generada por el motor de IA de CHAMBA. Requiere aprobación humana de soporte.',
-    });
-
-    await this.prisma.dispute.update({
-      where: { id: disputeId },
-      data: {
-        aiRecommendation: aiReport,
-        aiConfidence: confidence,
-      },
-    });
-
-    this.logger.log(`🤖 Recomendación IA para disputa #${disputeId}: ${verdict} (Confianza: ${(confidence * 100).toFixed(0)}%)`);
+    this.logger.log(`🤖 Sugerencia para disputa #${disputeId}: ${rec.verdict} (Confianza: ${(rec.confidence * 100).toFixed(0)}%)`);
 
     return {
-      verdict,
-      confidence,
-      justification,
+      verdict: rec.verdict,
+      confidence: rec.confidence,
+      justification: rec.justification,
     };
   }
 
@@ -424,40 +527,17 @@ export class DisputesService {
     };
   }
 
-  /**
-   * Consulta una disputa por su disputeId con auditoría de ledger y resolutor (§5, §8 L14).
-   * Valida autorización: solo cliente, técnico asignado o SUPPORT/ADMIN.
-   * Política de privacidad: correos de personas involucradas u operador solo para SUPPORT/ADMIN.
-   */
-  async getDisputeById(
-    disputeId: string,
-    requestingUser?: { id: string; role?: string },
+  private async formatDisputeResponse(
+    dispute: any,
+    requestingUser?: { id: string; email?: string; role?: string },
   ) {
-    const dispute = await this.prisma.dispute.findUnique({
-      where: { id: disputeId },
-      include: {
-        jobRequest: {
-          include: {
-            worker: {
-              include: { user: true },
-            },
-            client: true,
-          },
-        },
-        openedBy: {
-          select: { id: true, fullName: true, email: true },
-        },
-      },
-    });
-    if (!dispute) throw new NotFoundException(`Disputa #${disputeId} no encontrada`);
-
     const isClient = requestingUser ? dispute.jobRequest.clientId === requestingUser.id : true;
     const workerUserId = dispute.jobRequest.worker?.userId;
     const isWorker = requestingUser
       ? workerUserId === requestingUser.id || dispute.jobRequest.workerId === requestingUser.id
       : true;
     const isSupport = requestingUser
-      ? requestingUser.role === 'SUPPORT' || requestingUser.role === 'ADMIN'
+      ? isSupportUser(requestingUser, this.configService)
       : true;
 
     if (requestingUser && !isClient && !isWorker && !isSupport) {
@@ -491,6 +571,15 @@ export class DisputesService {
         }
       : null;
 
+    const job = dispute.jobRequest;
+    const [signedBefore, signedAfter] = await Promise.all([
+      this.signMediaUrl(job.beforePhotoUrl),
+      this.signMediaUrl(job.afterPhotoUrl),
+    ]);
+
+    const recommendation =
+      this.parseRecommendation(dispute.aiRecommendation) ?? this.buildRecommendation(job);
+
     const { openedBy: _openedBy, jobRequest: _jobRequest, ...disputeData } = dispute;
 
     return {
@@ -498,19 +587,61 @@ export class DisputesService {
         ...disputeData,
         openedBy: sanitizedOpenedBy,
       },
+      evidence: {
+        title: job.title,
+        budget: Number(job.budget ?? 0),
+        district: job.district ?? null,
+        status: job.status,
+        isPinVerified: Boolean(job.isPinVerified),
+        beforePhotoUrl: signedBefore,
+        afterPhotoUrl: signedAfter,
+        clientName: job.client?.fullName ?? null,
+        workerName: job.worker?.user?.fullName ?? null,
+      },
+      recommendation,
       audit,
       resolvedBy: sanitizedResolver,
     };
   }
 
   /**
+   * Consulta una disputa por su disputeId con auditoría de ledger y resolutor (§5, §8 L14).
+   * Valida autorización: solo cliente, técnico asignado o Soporte.
+   * Política de privacidad: correos de personas involucradas u operador solo para Soporte.
+   */
+  async getDisputeById(
+    disputeId: string,
+    requestingUser?: { id: string; email?: string; role?: string },
+  ) {
+    const dispute = await this.prisma.dispute.findUnique({
+      where: { id: disputeId },
+      include: {
+        jobRequest: {
+          include: {
+            worker: {
+              include: { user: true },
+            },
+            client: true,
+          },
+        },
+        openedBy: {
+          select: { id: true, fullName: true, email: true },
+        },
+      },
+    });
+    if (!dispute) throw new NotFoundException(`Disputa #${disputeId} no encontrada`);
+
+    return this.formatDisputeResponse(dispute, requestingUser);
+  }
+
+  /**
    * Consulta una disputa por su jobRequestId con auditoría de ledger y resolutor (§5, §8 L14).
-   * Valida autorización: solo cliente, técnico asignado o SUPPORT/ADMIN.
-   * Política de privacidad: correos de personas involucradas u operador solo para SUPPORT/ADMIN.
+   * Valida autorización: solo cliente, técnico asignado o Soporte.
+   * Política de privacidad: correos de personas involucradas u operador solo para Soporte.
    */
   async getDisputeByJobId(
     jobId: string,
-    requestingUser?: { id: string; role?: string },
+    requestingUser?: { id: string; email?: string; role?: string },
   ) {
     const dispute = await this.prisma.dispute.findFirst({
       where: { jobRequestId: jobId },
@@ -531,56 +662,7 @@ export class DisputesService {
     });
     if (!dispute) throw new NotFoundException(`No hay disputa para el trabajo #${jobId}`);
 
-    const isClient = requestingUser ? dispute.jobRequest.clientId === requestingUser.id : true;
-    const workerUserId = dispute.jobRequest.worker?.userId;
-    const isWorker = requestingUser
-      ? workerUserId === requestingUser.id || dispute.jobRequest.workerId === requestingUser.id
-      : true;
-    const isSupport = requestingUser
-      ? requestingUser.role === 'SUPPORT' || requestingUser.role === 'ADMIN'
-      : true;
-
-    if (requestingUser && !isClient && !isWorker && !isSupport) {
-      throw new ForbiddenException('No tienes permiso para consultar esta disputa');
-    }
-
-    let resolver: any = null;
-    if (dispute.resolvedById) {
-      resolver = await this.prisma.user.findUnique({
-        where: { id: dispute.resolvedById },
-        select: { id: true, email: true, fullName: true, role: true },
-      });
-    }
-
-    const audit = await this.financeService.getJobFinancialAudit(jobId);
-
-    const sanitizedOpenedBy = dispute.openedBy
-      ? {
-          id: dispute.openedBy.id,
-          fullName: dispute.openedBy.fullName,
-          ...(isSupport ? { email: dispute.openedBy.email } : {}),
-        }
-      : null;
-
-    const sanitizedResolver = resolver
-      ? {
-          id: resolver.id,
-          fullName: resolver.fullName,
-          role: resolver.role,
-          ...(isSupport ? { email: resolver.email } : {}),
-        }
-      : null;
-
-    const { openedBy: _openedBy, jobRequest: _jobRequest, ...disputeData } = dispute;
-
-    return {
-      dispute: {
-        ...disputeData,
-        openedBy: sanitizedOpenedBy,
-      },
-      audit,
-      resolvedBy: sanitizedResolver,
-    };
+    return this.formatDisputeResponse(dispute, requestingUser);
   }
 
   /**
@@ -611,13 +693,27 @@ export class DisputesService {
       throw new BadRequestException('Solo se permite una única apelación por disputa.');
     }
 
+    const rec = this.buildRecommendation(dispute.jobRequest);
     const updated = await this.prisma.dispute.update({
       where: { id: disputeId },
       data: {
         status: 'EN_REVISION',
         appealsCount: { increment: 1 },
         appealReason: `${dto.appealReason}\nNueva evidencia: ${dto.newEvidence}`,
+        aiRecommendation: JSON.stringify(rec),
+        aiConfidence: rec.confidence,
       },
+    });
+
+    await this.notifySupportUsers({
+      excludeUserIds: [dispute.jobRequest.clientId, workerUserId].filter(
+        (id): id is string => Boolean(id),
+      ),
+      type: 'DISPUTE_APPEALED',
+      title: 'Apelación presentada en disputa',
+      body: `Se presentó una apelación en "${dispute.jobRequest.title}". Requiere revisión de Soporte.`,
+      jobRequestId: dispute.jobRequestId,
+      disputeId,
     });
 
     this.logger.log(`📢 Apelación registrada para disputa #${disputeId} por usuario ${userId}.`);
